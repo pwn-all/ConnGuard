@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Checking your browser · ConnGuard</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 38rem; margin: 12vh auto; padding: 1.5rem; line-height: 1.6; }
+    h1 { font-size: 1.8rem; letter-spacing: -.03em; }
+    #guard-status { min-height: 3rem; }
+    .detail { font-size: .9rem; opacity: .8; }
+    #cg-summary { display: none; }
+    progress { width: 100%; }
+  </style>
+  <script src="{{BASE}}/guard/finish.js?v=5" defer></script>
+  <script src="{{BASE}}/products/botguard-probe.js?v=83" defer></script>
+</head>
+<body data-base="{{BASE}}" data-guard-token="{{TOKEN}}" data-guard-nonce="{{NONCE}}"{{AGAIN}}>
+  <main>
+    <p class="detail">ConnGuard · {{AUDIENCE}}</p>
+    <h1>Checking your browser</h1>
+    <p id="guard-status" role="status" aria-live="polite">Please keep this tab visible while the connection check runs. The site opens by itself when it succeeds.</p>
+    <progress id="guard-progress" aria-labelledby="guard-status" hidden></progress>
+    <div id="guard-turnstile"></div>
+    <p class="detail">This check processes browser and connection signals for abuse prevention.{{PRIVACY}} <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></p>
+    <noscript><p>JavaScript is required for this check. Return to the site and contact its operator for another way to access it.</p></noscript>
+    <p id="cg-summary" aria-hidden="true"></p>
+    <div id="cg-assets" aria-hidden="true"{{TURN}}>{{DECOYS}}</div>
+  </main>
+</body>
+</html>

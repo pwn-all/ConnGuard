@@ -1,0 +1,58 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://bot.pwn-all.com/",
+      "service-desc": [
+        {
+          "href": "https://bot.pwn-all.com/openapi.json",
+          "type": "application/openapi+json",
+          "title": "BotGuard Connection Detection API — OpenAPI 3.0.3"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://bot.pwn-all.com/docs/api",
+          "type": "text/html",
+          "title": "BotGuard Connection Detection API documentation"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://bot.pwn-all.com/api/status",
+          "type": "application/json",
+          "title": "BotGuard service status and discovery"
+        }
+      ]
+    },
+    {
+      "anchor": "https://bot.pwn-all.com/.well-known/api-catalog",
+      "item": [
+        {
+          "href": "https://bot.pwn-all.com/me",
+          "type": "application/json",
+          "title": "Connection verdict (GET or POST)"
+        },
+        {
+          "href": "https://bot.pwn-all.com/api/fp/server-observed",
+          "type": "application/json",
+          "title": "Server-observed connection fingerprint"
+        },
+        {
+          "href": "https://bot.pwn-all.com/api/fp/observation",
+          "type": "application/json",
+          "title": "Normalized v21 fingerprint-risk observation (POST)"
+        },
+        {
+          "href": "https://bot.pwn-all.com/api/agent/services",
+          "type": "application/json",
+          "title": "Public service catalogue"
+        },
+        {
+          "href": "https://bot.pwn-all.com/api/agent/contact-options",
+          "type": "application/json",
+          "title": "Public contact channels"
+        }
+      ]
+    }
+  ]
+}

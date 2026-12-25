@@ -1,0 +1,10 @@
+[package]
+name = "connguard-pow"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Argon2id proof of work, shared by the ConnGuard server and the browser worker"
+publish = false
+
+[dependencies]
+argon2 = { version = "0.6.0", default-features = false }

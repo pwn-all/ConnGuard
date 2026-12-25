@@ -1,0 +1,12 @@
+# Deployment-only secrets and artifacts (never commit)
+ssl/
+geoip/
+fp_secret.key
+guard.json
+guard.history/
+admin-users.json
+deploy/container/.env
+deploy/container/secret.env
+
+# Python bytecode (tests/browser)
+__pycache__/

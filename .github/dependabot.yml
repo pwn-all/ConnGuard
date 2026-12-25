@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/connguard"]
+    schedule: { interval: weekly }
+    groups:
+      compatible: { update-types: [minor, patch] }
+  - package-ecosystem: pip
+    directory: /integrations/nginx
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

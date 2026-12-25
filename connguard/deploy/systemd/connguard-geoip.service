@@ -1,0 +1,28 @@
+# Installed by deploy/install.sh with @PREFIX@ filled in.
+[Unit]
+Description=ConnGuard: this month's DB-IP Lite databases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@PREFIX@/geoip/geoip-update.sh @PREFIX@ restart
+TimeoutStartSec=30min
+ProtectSystem=strict
+ReadWritePaths=@PREFIX@/geoip
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native

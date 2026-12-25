@@ -1,0 +1,2479 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "BotGuard Connection Detection API",
+    "version": "0.3.0",
+    "description": "Public, connection-scoped bot, automation, proxy, VPN, and fingerprint-risk observations served by bot.pwn-all.com. Decisions are advisory: the caller chooses how to enforce challenge or block actions. Structured detections provide stable machine codes/categories alongside backward-compatible English reasons. Missing optional captures or omitted telemetry fail open at the individual-signal level and are not evidence that a client is safe. For portable HTTP/1.1, HTTP/2, and HTTP/3 requests, keep JSON bodies at or below 65,536 bytes."
+  },
+  "servers": [
+    {
+      "url": "https://bot.pwn-all.com",
+      "description": "Production bot-detection service"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Status",
+      "description": "Service health and discovery metadata."
+    },
+    {
+      "name": "Connection verdict",
+      "description": "The compact 1-100 connection verdict used by the live scanner."
+    },
+    {
+      "name": "Fingerprint risk",
+      "description": "Consent-aware server observations and normalized v21 risk observations."
+    },
+    {
+      "name": "Agent discovery",
+      "description": "Read-only service and contact discovery for clients and agents."
+    }
+  ],
+  "paths": {
+    "/api/status": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Read service status and discovery links",
+        "operationId": "getApiStatus",
+        "description": "Returns process version, server time, and discovery locations. The response is dynamic and explicitly non-cacheable.",
+        "responses": {
+          "200": {
+            "description": "Status document",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": [
+          "Connection verdict"
+        ],
+        "summary": "Score server-observed connection signals",
+        "operationId": "getConnectionVerdict",
+        "description": "Builds a verdict from the calling connection, transport, request headers, passive TCP/TLS observations, coarse network context, and recent request behavior. It does not merge browser JavaScript telemetry, and the initial GET deliberately does not enforce delayed HTTP/3 or honeypot-completion checks. The response is specific to this request and must not be cached.",
+        "responses": {
+          "200": {
+            "description": "Server-only connection verdict. `client_seen` is false. Use `signals[].code` and `signals[].category` for program logic; `reasons` and signal messages are display text.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Alt-Svc": {
+                "$ref": "#/components/headers/AltSvc"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeVerdict"
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Connection verdict"
+        ],
+        "summary": "Merge browser signals into a connection verdict",
+        "operationId": "postConnectionVerdict",
+        "description": "Recomputes trusted server signals and merges an optional browser-probe object. The client cannot submit a score or action. Fields in a valid object are optional/defaulted. Malformed or empty JSON is treated as an absent client observation, so the server still returns a server-derived verdict with `client_seen=false`. Bodies larger than 65,536 bytes are rejected with 413 on every transport.",
+        "x-portable-request-body-limit-bytes": 65536,
+        "requestBody": {
+          "required": false,
+          "description": "Optional browser observations. Unknown properties are ignored and missing properties use neutral defaults.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientSignals"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Connection verdict. `client_seen` is true only when the body parsed as a valid client-signal object; otherwise the response contains the server-derived result with `client_seen=false`. Use structured signal codes/categories instead of parsing English reasons.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Alt-Svc": {
+                "$ref": "#/components/headers/AltSvc"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeVerdict"
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/fp/server-observed": {
+      "get": {
+        "tags": [
+          "Fingerprint risk"
+        ],
+        "summary": "Read signals observed by the server",
+        "operationId": "getServerObservedFingerprint",
+        "description": "Returns values derived from this request and its connection; it does not run the v21 scorer. When the telemetry kill switch is active, the route returns HTTP 200 with `{\"telemetry_disabled\":true}`. Unavailable passive captures appear as null, false, or empty values and do not become risk evidence.",
+        "responses": {
+          "200": {
+            "description": "Server observation or telemetry-disabled marker",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ServerObservedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TelemetryDisabled"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          }
+        }
+      }
+    },
+    "/api/fp/observation": {
+      "post": {
+        "tags": [
+          "Fingerprint risk"
+        ],
+        "summary": "Create a normalized v21 risk observation",
+        "operationId": "postFingerprintObservation",
+        "description": "Combines trusted connection observations with already-bucketed client traits; HMAC-hashes fingerprint groups; evaluates contradictions and automation indicators; and returns an advisory action. A syntactically valid partial object uses neutral defaults for omitted fields. Invalid JSON returns 400. HTTP/1.1 and HTTP/2 reject bodies larger than 131,072 bytes with 413. HTTP/3 rejects bodies larger than 65,536 bytes, so 65,536 bytes is the portable limit. A telemetry kill switch returns HTTP 200 with a marker rather than an error.",
+        "x-portable-request-body-limit-bytes": 65536,
+        "x-http1-http2-handler-read-limit-bytes": 131072,
+        "requestBody": {
+          "required": true,
+          "description": "A valid JSON object containing optional consent and bucketed browser/runtime traits. `{}` is valid; unknown properties are ignored.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientObserved"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Normalized observation or telemetry-disabled marker. For an observation, use `risk.signals[].code` and `category` rather than parsing `risk.reasons`.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Observation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TelemetryDisabled"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidObservationJson"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/agent/services": {
+      "get": {
+        "tags": [
+          "Agent discovery"
+        ],
+        "summary": "List public PWN-ALL services",
+        "operationId": "listAgentServices",
+        "description": "Returns read-only service descriptions and their public landing pages. It does not create an engagement or perform a scan.",
+        "responses": {
+          "200": {
+            "description": "Service catalogue",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          }
+        }
+      }
+    },
+    "/api/agent/contact-options": {
+      "get": {
+        "tags": [
+          "Agent discovery"
+        ],
+        "summary": "List public contact channels",
+        "operationId": "listAgentContactOptions",
+        "description": "Returns public email, encryption-key, and messenger links. Calling this route does not send a message.",
+        "responses": {
+          "200": {
+            "description": "Contact options",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactOptionsResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "headers": {
+      "NoStore": {
+        "description": "Dynamic API JSON and connection-derived responses are not cacheable.",
+        "schema": {
+          "type": "string",
+          "example": "no-store, max-age=0"
+        }
+      },
+      "AltSvc": {
+        "description": "Advertises HTTP/3 while the HTTP/3 listener is enabled.",
+        "schema": {
+          "type": "string",
+          "example": "h3=\":443\"; ma=86400"
+        }
+      }
+    },
+    "responses": {
+      "RequestTimeout": {
+        "description": "The server did not finish the request within its 30-second request timeout."
+      },
+      "PayloadTooLarge": {
+        "description": "The request body exceeded the route or transport cap. HTTP/3 enforces 65,536 bytes; the HTTP/1.1 and HTTP/2 fingerprint-observation handler enforces 131,072 bytes.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "text/plain": {
+            "schema": {
+              "type": "string",
+              "example": "payload too large"
+            }
+          }
+        }
+      },
+      "InvalidObservationJson": {
+        "description": "The fingerprint observation body was not valid JSON for the client-observation object.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/NoStore"
+          }
+        },
+        "content": {
+          "text/plain": {
+            "schema": {
+              "type": "string",
+              "example": "invalid JSON observation"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "StatusResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "service",
+          "version",
+          "time",
+          "discovery"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok"
+          },
+          "service": {
+            "type": "string",
+            "example": "ConnGuard Detection API"
+          },
+          "version": {
+            "type": "string",
+            "example": "0.3.0"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "discovery": {
+            "$ref": "#/components/schemas/DiscoveryLinks"
+          }
+        }
+      },
+      "DiscoveryLinks": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "api_catalog",
+          "openapi",
+          "api_docs",
+          "server_observed",
+          "decision"
+        ],
+        "properties": {
+          "api_catalog": {
+            "type": "string",
+            "format": "uri"
+          },
+          "openapi": {
+            "type": "string",
+            "format": "uri"
+          },
+          "api_docs": {
+            "type": "string",
+            "format": "uri"
+          },
+          "server_observed": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://bot.pwn-all.com/api/fp/server-observed"
+          },
+          "decision": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://bot.pwn-all.com/api/fp/observation"
+          }
+        }
+      },
+      "MeVerdict": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy_version",
+          "score",
+          "site_risk",
+          "action",
+          "reasons",
+          "signals",
+          "server",
+          "protocol",
+          "expected_h3",
+          "h3_active",
+          "client_seen",
+          "evidence_confidence",
+          "evidence_families",
+          "insufficient_evidence"
+        ],
+        "properties": {
+          "policy_version": {
+            "type": "string",
+            "description": "Stable scoring-policy identifier. Record it with decisions so rule-set changes can be audited without inferring policy from English messages.",
+            "example": "2026-08-31.2"
+          },
+          "score": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Automation score: evidence of a script, a headless engine or a spoofed browser. Emitted values start at 1. Nominal action bands are 1-25 clean, 26-50 observe, 51-75 challenge, and 76-100 block. The multi-modality safety gate can downgrade a nominal block to challenge unless two independent signal families, each with at least 10 automation points, or a decisive signature support it. Anonymity findings (VPN, proxy, datacenter, relay, DNS leak, detour latency, locale mismatch) do not count here; see `anonymity`."
+          },
+          "anonymity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Anonymity score: how strongly the connection hides where it comes from. Findings that share a cause count once per group (tunnel, latency, locale; caps 45/40/20). It never decides `action`; it raises `site_risk.government` and `site_risk.financial` to 51 from 45 and to 76 from 70."
+          },
+          "anonymity_flags": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Short labels of what the anonymity score saw, e.g. `VPN`, `datacenter`, `proxy`, `TLS interception`, `relay` (a TCP relay seen by its stack or by its TCP timestamp clock, or a hidden network leg seen by the round trips), `DNS leak`, `UDP leak`, `WebRTC address` (WebRTC exposed another address while the TURN endpoint saw the page's UDP from an IPv4 connection's own network: weak, not a split), `IPv6 leak`, `tunnel latency`, `no QUIC`, `locale mismatch`, `no ASN record` (`network.no_asn`: the address has no record in the on-server ASN database, read only while that database is under 35 days old; weak, reported only beside a clamped MSS, which it then confirms)."
+          },
+          "roaming": {
+            "type": "string",
+            "nullable": true,
+            "description": "The country (ISO 3166-1 alpha-2) a phone or tablet is probably roaming in on its home carrier's network, else null. Set only on a POST with the page's report, when no automation finding has points, the connection's MSS is clamped as a carrier's tunnel clamps it and nothing confirms a VPN, a relay or an IPv6 leak, the browser's timezone lies in another country than the address, and this visit's own round trips are both slower than the address's country gives and long enough (`server.rtt_budget`) to have come from there through it. Roaming near home, without such a detour, stays null. It explains `anonymity` and never lowers it: the timezone is the client's own word, and a VPN that leaves through a carrier's or a household's address can look the same."
+          },
+          "site_risk": {
+            "$ref": "#/components/schemas/SiteRisk"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "clean",
+              "observe",
+              "challenge",
+              "block"
+            ],
+            "description": "Advisory caller action; the endpoint does not enforce it in the caller's application."
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Backward-compatible human-readable findings. Wording can change; do not branch on these strings.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signals": {
+            "type": "array",
+            "description": "Structured counterparts to `reasons`, in the same order. Branch on stable `code` and `category` values and use `message` only for display or diagnostics.",
+            "items": {
+              "$ref": "#/components/schemas/DetectionSignal"
+            }
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerSignals"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol"
+          },
+          "expected_h3": {
+            "type": "boolean"
+          },
+          "h3_active": {
+            "type": "boolean"
+          },
+          "client_seen": {
+            "type": "boolean",
+            "description": "True only when a POST body parsed as a valid client-signal object. False for GET and for malformed or empty POST bodies. Oversized bodies receive 413 instead of a verdict."
+          },
+          "evidence_confidence": {
+            "type": "string",
+            "enum": ["insufficient", "low", "medium", "high"],
+            "description": "Coverage confidence from independent observed families; separate from the risk score. A clean verdict is at most `low` while `server.capture_degraded` is true."
+          },
+          "evidence_families": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Observed families contributing coverage, such as transport, rtt, tls, geo, and browser."
+          },
+          "insufficient_evidence": {
+            "type": "boolean",
+            "description": "True when fewer than two independent evidence families were observed."
+          }
+        }
+      },
+      "Protocol": {
+        "type": "string",
+        "enum": [
+          "h1",
+          "h2",
+          "h3"
+        ]
+      },
+      "SiteRisk": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Impact-adjusted presentation of the canonical connection score. These policy values add no detection evidence; higher-sensitivity relying parties assign a larger consequence to the same false-accept likelihood.",
+        "required": ["usual", "government", "financial"],
+        "properties": {
+          "usual": {"type": "integer", "minimum": 0, "maximum": 100},
+          "government": {"type": "integer", "minimum": 0, "maximum": 100},
+          "financial": {"type": "integer", "minimum": 0, "maximum": 100}
+        }
+      },
+      "DetectionSignal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "category",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine identifier. Current codes include `none`, `coverage.os_fingerprint_missing`, `coverage.os_family_uncertain`, `automation.webdriver`, `automation.driver_property`, `automation.headless_hint`, `automation.permission_inconsistency`, `consistency.user_agent`, `consistency.platform`, `consistency.locale`, `consistency.os_user_agent`, `browser.plugin_surface`, `browser.hardware_concurrency`, `browser.languages_empty`, `browser.screen_geometry`, `browser.gpu`, `browser.software_gpu`, `browser.storage`, `browser.non_browser_ua`, `network.webrtc_split`, `network.geo_rtt`, `network.app_rtt`, `network.relay_leg`, `network.geo_rtt_timezone`, `network.mtu`, `network.datacenter`, `network.hop_count`, `network.tcp_clock`, `network.dns`, `network.proxy_header`, `network.scanner`, `network.vpn_proxy`, `network.stack_anomaly`, `protocol.http3`, `protocol.tls_fingerprint`, `protocol.fetch_metadata`, `protocol.content_type`, `protocol.h2_fingerprint`, `protocol.quic_fingerprint`, `protocol.quic_initial`, `protocol.h3_fingerprint`, `protocol.sni_host`, `network.udp_egress`, `network.ipv6_leak`, `network.rdns`, `network.interception`, `network.tcp_relay`, `network.no_asn`, `behavior.asset_honeypot`, `behavior.decoy_trap`, `behavior.touchless_scroll`, `behavior.request_timing`, `behavior.page_without_probe`, `consistency.input_device`, `consistency.css_media`, `consistency.navigator_override`, `consistency.client_hints`, `consistency.client_hints_js`, `consistency.accept_language`, `consistency.accept_language_missing`, `consistency.media_codecs`, `consistency.gpu_api`, `consistency.os_fonts`, `consistency.device_reference`, `automation.synthetic_input`, `automation.native_patch`, `automation.activation_no_input`, `automation.devtools_input`, `automation.devtools_client`, `automation.instant_click`, `automation.driver_marker`, and `unclassified`. Clients must tolerate newly introduced codes.",
+            "example": "network.geo_rtt"
+          },
+          "axis": {
+            "type": "string",
+            "enum": ["automation", "anonymity", "none"],
+            "description": "Which score the finding counts for: `automation` (decides the verdict), `anonymity` (reported beside it), or `none` (coverage notes)."
+          },
+          "category": {
+            "type": "string",
+            "description": "Stable coarse signal family. Current values are `none`, `coverage` (a measurement that could not be taken; carries no score and is not a risk finding), `automation`, `browser`, `network`, `protocol`, `behavior`, and `other`; clients must tolerate future categories.",
+            "example": "network"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable explanation corresponding to the legacy reason. Display only; wording is not a machine contract.",
+            "example": "RTT below geo floor (proxy likely)"
+          }
+        }
+      },
+      "ServerSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "ip",
+          "protocol",
+          "p0f_label",
+          "base_score",
+          "base_reason",
+          "final_label",
+          "geo_delta",
+          "geo_reason",
+          "mtu_reduced",
+          "http_fp",
+          "datacenter",
+          "fp_exact",
+          "ja4_exact",
+          "dns_leak",
+          "dns_resolver_hosting",
+          "req_count_10s",
+          "req_count_60s",
+          "mean_gap_ms",
+          "behavior_span_secs",
+          "behavior_samples",
+          "expected_h3",
+          "h3_enforced",
+          "h3_seen",
+          "honeypot_loaded",
+          "honeypot_total",
+          "proxy_headers",
+          "proxy_private_client",
+          "fetch_metadata_missing"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "description": "Calling peer address as seen by the service."
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol"
+          },
+          "user_agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "p0f_label": {
+            "type": "string",
+            "description": "Passive TCP SYN classification, e.g. `WINDOWS_OK`, `UNIX_VPN`, `TCP_VALID`, `UNKNOWN`. The OS family (`WINDOWS_*`, `UNIX_*` for Linux and Android, `DARWIN_*` for macOS and iOS) comes from the SYN's TCP option layout, not its window or TTL; `*_VPN` adds a path MTU (MSS + 40 over IPv4, + 60 over IPv6) of 1440 or less. Carrier paths (mobile cores, roaming, DS-Lite) clamp the MSS too, so a `*_VPN` label (`network.vpn_proxy`) or a reduced MTU (`network.mtu`) counts only beside evidence a carrier does not produce (a hosting exit, a DNS or UDP leak, proxy headers, a VPN or hosting reverse name, a nearby exit, an interceptor's own SYN, `network.no_asn`), or for a `UNIX_VPN` label when the connection's own IPv4 MSS is one VPN apps send and no carrier clamp was seen to: 1240 (the WireGuard Android app's MTU 1280) or 1265 (Mullvad's multihop on a Linux desktop); `WINDOWS_VPN` and `DARWIN_VPN` at those values wait for other evidence. `TCP_VALID` is a valid SYN whose layout names no single family. `BOT_SCANNER` is a SYN with at least two independent crafting tells; `SPARSE_SYN` has the scanner shape with one tell, which tiny embedded stacks also send."
+          },
+          "capture_degraded": {
+            "type": "boolean",
+            "description": "The server's packet capture lost packets in the last minute, or was not running in the last 90 seconds, so a missing passive fingerprint may be a dropped packet rather than a quiet client. Lowers the confidence of a clean verdict; never adds risk."
+          },
+          "base_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "base_reason": {
+            "type": "string"
+          },
+          "final_label": {
+            "type": "string"
+          },
+          "rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "quic_rtt_ms": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "HTTP/3 POST /me only: [min, smoothed] RTT in ms of the QUIC connection that carried it, read once the client has sent 16 ACK frames, its minimum was set after the handshake and the connection is still on its original address; null on GET /me, on a live re-POST and over TCP. Judged (reason starts `QUIC RTT`, code network.geo_rtt) only beside a valid /ws batch with fewer than two agreeing handshakes that is young enough for a missing handshake never to have been captured (at most 41 s old), and only when it scores more than the app-RTT or per-IP finding; ceiling on min − 10 ms, floor on smoothed. Part of no hash.",
+            "example": [31.2, 33.9]
+          },
+          "hello_gap_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "TCP only: how long after this connection's TCP handshake ACK its TLS ClientHello arrived, ms. A relay that terminates TCP connects to us first and forwards the ClientHello only after its own upstream connect reported back, so the ClientHello waits; a direct client sends it at once. Bounded by the client's TCP timestamps (the client stamps each packet before any queue on its uplink) unless the class is a nots_ one, which keeps raw packet arrival times. 0 when the ClientHello carried the handshake's acknowledgement itself. This exact connection only, while the packet capture holds it (about 90 s), and only with a ClientHello our listener read on it; null over HTTP/3 (see ws_hello_gap_ms)."
+          },
+          "tls_hidden_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "TCP only: how long after the TCP endpoint acknowledged our TLS handshake reply (the latest pure ACK that advanced over it) the client's TLS answer to it arrived, ms. A relay's kernel acknowledges at once while the answer still crosses the leg behind it; a direct client answers within its own processing time. Bounded by the client's TCP timestamps (the client stamps each packet before any queue on its uplink) unless the class is a nots_ one, which keeps raw packet arrival times. 0 when the answer carried the acknowledgement itself (a delayed ACK). Null before the answer was read, when it came more than 3 s after the ClientHello, and as hello_gap_ms."
+          },
+          "ws_hello_gap_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "hello_gap_ms over the page's three /ws timing connections: the smallest of the three, set only when all three have both times (they are opened together, so this is one look at the page's network state). Within about 90 s; over HTTP/3 the only pair."
+          },
+          "ws_tls_hidden_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "tls_hidden_rtt_ms over the page's three /ws timing connections, as ws_hello_gap_ms: the smallest of the three."
+          },
+          "tls_relay_own": {
+            "type": "string",
+            "enum": ["-", "pend", "near", "gap_only", "tls_only", "relay", "relay_far", "nots_near", "nots_gap_only", "nots_tls_only", "nots_relay", "nots_relay_far"],
+            "description": "Class of this connection's TLS reply timing (hello_gap_ms and tls_hidden_rtt_ms): `-` no ClientHello timed (none captured, none read on this connection, or over HTTP/3), `pend` the TLS reply not read yet (or more than 3 s after the ClientHello), then by the smaller of the two times: `relay_far` 100 ms or more, `relay` 50 ms or more, else one of them alone 50 ms or more (`gap_only`: the ClientHello; `tls_only`: the reply), else `near`; `nots_near`, `nots_gap_only`, `nots_tls_only`, `nots_relay` and `nots_relay_far` are the same on raw arrival times (the client sent no TCP timestamps, as Windows does). Measured 2026-10-25: the smaller time was at most about 30 ms on every real device (Wi-Fi, LTE, 5G, roaming, VPNs) and at least 236 ms through every proxy; one time alone reached 160 ms on a roaming phone, so the single-view classes are logged only. Logged with 0 points until production data and a carrier-PEP review calibrate it; carrier, satellite and in-flight PEPs are TCP-terminating relays too, so it is no finding code."
+          },
+          "tls_relay_page": {
+            "type": "string",
+            "enum": ["-", "near", "gap_only", "tls_only", "relay", "relay_far", "nots_near", "nots_gap_only", "nots_tls_only", "nots_relay", "nots_relay_far"],
+            "description": "Class of the page's /ws TLS reply timing (ws_hello_gap_ms and ws_tls_hidden_rtt_ms), as tls_relay_own; `-` unless all three /ws connections were timed, so never `pend`."
+          },
+          "geo_cc": {
+            "type": "string",
+            "nullable": true,
+            "description": "Coarse ISO country code when available."
+          },
+          "geo_delta": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "geo_reason": {
+            "type": "string"
+          },
+          "ws_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Active application-layer round trip, ms: the server times the page's answers to hashed challenges over three WebSocket connections (/ws) bound to the page token; per connection the second-fastest of six rounds, then the median of the three. Null when no batch completed."
+          },
+          "ws_rtt_samples": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Challenge rounds behind ws_rtt_ms, over all three connections."
+          },
+          "ws_rtt_connections": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Distinct TCP connections in the completed batch (3), or 0."
+          },
+          "ws_rtt_valid": {
+            "type": "boolean",
+            "description": "The batch completed with correct digests and enough rounds to be scored."
+          },
+          "ws_tcp_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Median of the three /ws connections' own TCP handshake RTTs, ms, while the packet capture would still hold them (about 90 s)."
+          },
+          "ws_tcp_pair_ms": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "The two captured /ws handshake RTTs [low, high], ms, when exactly one of the three was not captured and ws_tcp_rtt_ms has no median."
+          },
+          "ws_setup_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Server-timed /ws connection setup (upgrade request to the first client frame), ms: one round trip to the page, since the 101 leaves without waiting on Nagle (TCP_NODELAY; earlier builds read about twice the TCP RTT). A second app-layer sample that only dampens or corroborates the gap network.relay_leg compares, never scored alone. When it sits on the TCP handshake RTT, nearer it than the app RTT, the excess came after the first frame, a client-side stall: the dampened gap tiers are then network.app_rtt, not network.relay_leg. Over HTTP/3 without the /ws handshakes it corroborates the per-IP TCP RTT (network.geo_rtt, 15) only when, capped by the app RTT, it is more than 10 ms past the country ceiling as that RTT is past it."
+          },
+          "ws_stack_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Median over the three /ws connections of the fastest WebSocket pong, ms. For Chromium and Firefox the server sends a ping after each challenge's reply (none after one went unanswered for 3 s), which the browser's network code answers without page script. Null without pings (other browsers), with fewer than five pongs within 3 s on a connection, or when the server itself ran late. Beside a geo-RTT finding, network.relay_leg needs it, with `ws_ping` other than `late`."
+          },
+          "ws_net_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The app RTT network.relay_leg's gap tiers and network.app_rtt's app-geo tier compare, ms: per connection ws_rtt_ms capped at its fastest pong + 10 ms once five of its six pings were answered (the rest is time spent inside the browser), median of three. A pong read while the server ran late still caps it: the server's lag only delays a pong. Equal to ws_rtt_ms without pongs, never above it."
+          },
+          "ws_pair_gap_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The smallest net app RTT minus the connection's own handshake RTT, ms, over the /ws handshakes within max(15 ms, a fifth) of their median (all three when fewer than two are), each net app RTT taken over that connection's replies and pongs less what the server's own lag may have added to each when it was timed late (ws_rtt_lagged). Only with three captured handshakes within about 90 s; it can only lower network.relay_leg's gap tiers."
+          },
+          "ws_pair_ratio": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The smallest net app RTT divided by the connection's own handshake RTT over the same connections as ws_pair_gap_ms, each net app RTT less the server's own lag on that connection when it was timed late (ws_rtt_lagged), as in ws_pair_gap_ms."
+          },
+          "ws_stack_excess_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The smallest ping RTT minus the connection's own handshake RTT, ms, over the three /ws connections, when all three have a ping RTT and their handshakes agree. Logged as a ws_ping class, never scored."
+          },
+          "ws_ping": {
+            "type": "string",
+            "enum": ["-", "nopong", "lag", "late", "nobase", "near", "relay", "relay_far"],
+            "description": "Class of the WebSocket ping comparison, logged with 0 points until production data calibrates it: `-` no pings (another browser, or no batch), `nopong` fewer than 5 of 6 pings answered within 3 s on some connection, `lag` too few read while the server kept up, `late` the fastest pong more than 10 ms above the challenge round trip (the client's path, not the server's lag; the pings then bound nothing, so beside a geo-RTT finding there is no network.relay_leg), `nobase` no agreeing handshakes to compare with, `near` within max(25 ms, a quarter) of the handshake RTT, `relay` beyond it on every connection, `relay_far` beyond it by 100 ms or more with a ping RTT of three handshakes or more. Phase-locked browser stalls and carrier split-TCP proxies show the relay shape too, so it is no finding code. Its relay classes also set relay_leg.ping, with 0 points."
+          },
+          "ws_pong_late": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 6,
+            "description": "The most pongs on one /ws connection whose round trip was more than 10 ms longer than that round's challenge round trip, counted only while the server kept up. They are still samples. Null without pings on all three connections."
+          },
+          "relay_leg": {
+            "type": "object",
+            "nullable": true,
+            "description": "Set beside a network.relay_leg finding: the WebSocket round trip exceeds the /ws connections' own TCP handshakes, as a network leg hidden behind the handshake adds (an intermediate server that terminates TCP, or a queue that built after the handshakes). Null otherwise.",
+            "required": ["leg", "ping"],
+            "properties": {
+              "leg": {
+                "type": "string",
+                "enum": ["120-250", "250-500", "500+"],
+                "description": "The extra time the WebSocket round trip takes over the TCP handshake, ms, as a range: no times. On a batch timed while the server lagged (ws_rtt_lagged), the extra time less what the server's lag may have added: a lower bound, so the leg may fall in a higher range."
+              },
+              "ping": {
+                "type": "boolean",
+                "description": "The browser's own WebSocket pings show the same leg (ws_ping relay or relay_far), so it is not page-script time. The same path measured again: 0 points."
+              }
+            }
+          },
+          "ws_rtt_lagged": {
+            "type": "boolean",
+            "description": "The server itself lagged while it timed the batch: on some connection its 5 ms lag probe was held up more than 10 ms while it awaited the ready frame, or while it awaited two or more of the six challenge replies on a connection whose pongs give no ping RTT (with one, ws_net_rtt_ms is capped by pongs read in time). ws_net_rtt_ms and ws_setup_ms may then hold the server's own delay (not shown): a reply or pong read late at most the three longest stalls the probe saw while it was awaited (one as it was sent, two as it was read), the ready frame the four longest, never more than the read took. The app RTT is then taken over the replies and pongs each less its own, the setup RTT less the setup's own. network.relay_leg, network.app_rtt, the time-zone bonus and the HTTP/3 per-IP rule read an app RTT or setup RTT as too high only by what it exceeds beyond that delay, so the server's lag cannot make a finding and a hidden leg longer than the lag still does (relay_leg.leg is then the range of that excess, a lower bound); an app RTT below the country's floor counts as measured. The same server lag as ws_ping `lag`; unrelated to ws_ping `late`, which is about the client's path."
+          },
+          "icmp_rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The fastest reply to the ICMP echo requests (pings) the server sent to the address of the page's /ws connections, ms, once the burst is done. Null whenever the operator has not enabled the probe (the default), and for IPv6, private or shared (100.64/10) addresses, an address another page load had pinged within about 90 s, an exhausted global budget or a burst still running. Logged as the icmp class only, without the time."
+          },
+          "icmp": {
+            "type": "string",
+            "enum": ["-", "pending", "noreply", "nobase", "near", "leg", "leg_far"],
+            "description": "Class of the ICMP echo comparison, logged with 0 points until field data calibrates it: `-` not probed (the probe off, which is the default, or any case where icmp_rtt_ms is null before a burst ran), `pending` the burst of four echoes not done (2 s), `noreply` none answered, `nobase` no trusted end-to-end TCP handshake RTT of this page load to compare with (the /ws handshakes that agree, else this connection's own exact SYN; never the per-IP fallback or the QUIC RTT), then by how much faster the fastest echo is than that handshake: `near` under max(25 ms, a quarter of the handshake), `leg_far` 100 ms or more with a handshake of three echoes or more, `leg` otherwise. An IP-level VPN's exit answers for the visitor's address, so the gap is the tunnel's hidden leg; a gateway that answers for a home-network, radio, softwire or roaming leg shows the leg shape too, so it is no finding code."
+          },
+          "mss": {
+            "type": "integer",
+            "nullable": true
+          },
+          "mtu": {
+            "type": "integer",
+            "nullable": true
+          },
+          "mtu_reduced": {
+            "type": "boolean"
+          },
+          "tcp_sig": {
+            "type": "string",
+            "nullable": true
+          },
+          "syn_ip": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SynIpLayer"
+              }
+            ],
+            "description": "IP-layer bits of this connection's own TCP SYN (a fresh exact record, never the per-IP fallback). When there is none (always over HTTP/3), those of the page load's three /ws SYNs when all three carry the same bits and are within the sniffer TTL (about 90 s); null otherwise. Informational: nothing scores it."
+          },
+          "http_fp": {
+            "type": "string"
+          },
+          "ja4": {
+            "type": "string",
+            "nullable": true
+          },
+          "tls_grease": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "tls_marks": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 255,
+            "description": "TLS extension markers of this connection's own ClientHello as bits, never another connection's (a per-IP fallback): 1 ALPS draft codepoint 0x4469, 2 ALPS 0x44cd, 4 record_size_limit, 8 delegated_credentials, 16/32/64 compress_certificate zlib/brotli/zstd, 128 another compression algorithm or a malformed list. null = no ClientHello of this connection captured; 0 = captured, none of these. Over TCP, scored only under a Firefox 115 or later UA (Gecko, not Pale Moon, Basilisk or Servo): ALPS (1 or 2), or no record_size_limit (4), is another TLS library than Firefox's NSS, `protocol.tls_fingerprint` (`network.interception` when the page rendered and nothing else disagrees). Over HTTP/3, read from the QUIC connection's own ClientHello: under a Chromium User-Agent (Chrome 113 or later, not Android WebView) a hello that offers h3 with neither ALPS bit (1 or 2) is a QUIC stack part (30, `quic_stack`, scored as `protocol.quic_fingerprint`); the Firefox rule is not applied to it, the page load's `/ws` hello is judged for the TCP rules instead (`sibling_hello`).",
+            "example": 34
+          },
+          "tls_legacy_suites": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 31,
+            "description": "Cipher-suite classes that no current browser offers, as bits, in this connection's own TCP ClientHello: 1 RC4, 2 NULL, 4 export, 8 anonymous, 16 single DES (3DES is not one: Safari and every iOS browser offer it). 0 = none of these, or no ClientHello of this connection captured, or HTTP/3. Scored over TCP under a Firefox 100 or later UA (not Pale Moon, Basilisk or Servo) or an Apple WebKit UA on iOS/iPadOS 16 or later or Safari 16 or later on a Mac: `protocol.tls_fingerprint` at 25 (`network.interception` when the page rendered and nothing else disagrees). Chromium UAs are judged by Chromium's cipher-suite set instead (a suite outside it is another TLS stack; fewer suites are not). Over HTTP/3 see `sibling_hello`.",
+            "example": 1
+          },
+          "sibling_hello": {
+            "type": "object",
+            "nullable": true,
+            "description": "HTTP/3 only: the TCP ClientHello of this page load's three token-bound `/ws` connections, when our listener read all three, they show the same stack (JA4 version, SNI flag, cipher count, ALPN and cipher set, GREASE, `marks`, `legacy`; the extension count and hash may differ, a resumed hello adds PSK) and the oldest was read within the sniffer TTL (about 90 s), under a User-Agent the rules judge it for (`expected_h3`: Chromium or Firefox, not headless; or Safari's own UA shape on iOS/iPadOS 18-27, whose WebSocket hello was captured); null otherwise, always on HTTP/1.1 and HTTP/2, and under a macOS Safari or iOS 15.4-17 UA, whose WebSocket hello was not. The request's own hello is a QUIC one, which the TCP stack rules do not judge, so they judge this one in its place: no GREASE (Chromium or Safari UA), a version below TLS 1.3, a cipher suite outside Chromium's set (Chromium UA), another cipher-suite hash than WebKit's (Safari UA), NSS's marks (Firefox 115 or later UA) and `legacy` (Firefox 100 or later or iOS Safari UA), each as for a TCP connection's own hello (`protocol.tls_fingerprint`, or `network.interception` when the page rendered and nothing else disagrees). Its ALPN and ALPS are never judged: Chromium's and Safari's WebSocket connections offer only `http/1.1` and no ALPS. Never a per-IP fallback.",
+            "properties": {
+              "ja4": {
+                "type": "string",
+                "description": "JA4 of the first of the three hellos.",
+                "example": "t13d1517h1_8daaf6152771_2295c334e001"
+              },
+              "grease": {
+                "type": "boolean"
+              },
+              "marks": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 0,
+                "maximum": 255,
+                "description": "TLS extension markers as bits, as in `tls_marks`."
+              },
+              "legacy": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 31,
+                "description": "Legacy cipher-suite classes offered, as bits, as in `tls_legacy_suites`."
+              }
+            }
+          },
+          "quic_tp": {
+            "type": "string",
+            "nullable": true,
+            "description": "HTTP/3 only: this QUIC connection's transport parameters as presence bits, read from its own ClientHello. `g1v1r1` = a GREASE parameter, a version_information list, a reserved version in that list (what Chromium's QUIC stack sends); `r?` = a version list that is empty or not whole versions (not judged); `-` = no transport parameters captured or parsed (absent, over 4 KiB, or malformed). Under a Chromium User-Agent, a missing GREASE parameter or reserved version is `protocol.quic_fingerprint`."
+          },
+          "quic_pn_zero": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "HTTP/3 only: whether this QUIC connection's first Initial packet was numbered 0, as the passive capture read it (the number is part of the packet's decryption, so a decrypted Initial numbered 0 was sent as 0). null unless the capture holds this connection's own record and it carries the same ClientHello the server read on the connection (never another connection's, nor a per-IP fallback). Chromium's QUIC stack numbers a connection's first packet 1; curl_cffi, curl over OpenSSL, quinn and quic-go number it 0. Under a Chromium User-Agent (Chrome 113 or later, not Android WebView) `true` is a QUIC stack part (30, `quic_stack`, scored as `protocol.quic_fingerprint`); a lost first packet only leaves it `false`."
+          },
+          "quic_stack": {
+            "type": "array",
+            "nullable": true,
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {},
+            "description": "HTTP/3 only: `[points, reason]` when this connection's QUIC ClientHello lists its extensions in ascending codepoint order (a fixed template; Chromium shuffles them; 45), or its transport parameters are not what Chromium's QUIC stack sends or it runs on a pre-RFC draft QUIC version (30), or it offers h3 without ALPS, which Chromium's QUIC stack sends on every HTTP/3 connection (30), or its first Initial packet was numbered 0 where Chromium's QUIC stack starts at 1 (30, `quic_pn_zero`), under a Chromium User-Agent (Chrome 113 or later, not Android WebView); or it carries no GREASE in its cipher suites, extensions, groups or versions (30), under Safari's own UA shape on iOS/iPadOS 18-27, whose QUIC stack always sends it; the parts join into one finding at the higher weight; null otherwise. Informational here: it is scored (as `protocol.quic_fingerprint`; as part of `protocol.h3_fingerprint` when the HTTP/3 preface differs too, the two being one finding at the higher weight; or as `network.interception` when the page rendered and its worker agreed) only when the request arrived over HTTP/3 and `expected_h3` is true or the User-Agent is Safari's own shape on iOS/iPadOS 18-27.",
+            "example": [30, "QUIC transport parameters are not Chromium's (no version list with a reserved version)"]
+          },
+          "asn": {
+            "type": "integer",
+            "nullable": true
+          },
+          "asn_org": {
+            "type": "string",
+            "nullable": true
+          },
+          "datacenter": {
+            "type": "boolean"
+          },
+          "asn_prefix_len": {
+            "type": "integer",
+            "nullable": true
+          },
+          "hops": {
+            "type": "integer",
+            "nullable": true
+          },
+          "fp_exact": {
+            "type": "boolean"
+          },
+          "ja4_exact": {
+            "type": "boolean"
+          },
+          "dns_leak": {
+            "type": "boolean"
+          },
+          "dns_resolver_cc": {
+            "type": "string",
+            "nullable": true
+          },
+          "dns_resolver_hosting": {
+            "type": "boolean"
+          },
+          "req_count_10s": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "req_count_60s": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cadence_cv": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cadence_mad_ratio": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cadence_autocorr": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "mean_gap_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "behavior_span_secs": {
+            "type": "number",
+            "format": "double"
+          },
+          "behavior_samples": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected_h3": {
+            "type": "boolean"
+          },
+          "h3_enforced": {
+            "type": "boolean"
+          },
+          "h3_seen": {
+            "type": "boolean"
+          },
+          "honeypot_loaded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "honeypot_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "h2": {
+            "type": "object",
+            "nullable": true,
+            "description": "This connection's HTTP/2 preface: SETTINGS (id, value pairs), the connection WINDOW_UPDATE, PRIORITY frame count and the pseudo-header order of the first request (e.g. `m,a,s,p`). Null on HTTP/1.1 and HTTP/3."
+          },
+          "h3": {
+            "type": "object",
+            "nullable": true,
+            "description": "This connection's HTTP/3 request preface, on an HTTP/3 `POST /me` only (null on every other request): `settings`, the control stream's SETTINGS as [id, value] pairs in the order sent (at most 16; null until a complete SETTINGS frame was read), and `pseudo`, the pseudo-header order of the connection's first request (e.g. `m,a,s,p`; empty unless all four were read from QPACK's static table or plain literals). Under a Chromium User-Agent (Chrome 120 or later, not Android WebView), an order other than `m,a,s,p` or SETTINGS without a GREASE id is `protocol.h3_fingerprint` (one finding with any TLS or QUIC transport-parameter mismatch, at the highest weight; `network.interception` when the page rendered and its worker agreed); no SETTINGS value is judged.",
+            "properties": {
+              "settings": {
+                "type": "array",
+                "nullable": true,
+                "items": {
+                  "type": "array",
+                  "items": {"type": "integer"},
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "pseudo": {
+                "type": "string",
+                "example": "m,a,s,p"
+              }
+            }
+          },
+          "udp_egress": {
+            "type": "string",
+            "nullable": true,
+            "description": "Address the page's WebRTC traffic left from, as the service's own TURN endpoint saw it (credentials are single-use per page; nothing is relayed). The endpoint never answers with a mapped address, so a browser reports no server-reflexive candidate of its own. When this is an IPv4 connection's address or network, an address the page's WebRTC check reports beside it (another interface, a carrier's internal or pooled address) is `network.webrtc_split` at its weak weight with the flag `WebRTC address`, and it does not confirm a `*_VPN` label's path MTU."
+          },
+          "udp_egress_same_network": {
+            "type": "boolean",
+            "description": "The UDP egress is in the connection's own network (same ASN, /24 or /48), so a different address is not counted as a leak."
+          },
+          "udp_egress_cc": {
+            "type": "string",
+            "nullable": true
+          },
+          "udp_egress_v6": {
+            "type": "string",
+            "nullable": true,
+            "description": "On an IPv4 connection: the address the page's WebRTC traffic left from over IPv6, when the page also asked the endpoint at its IPv6 address. `udp_egress` is always the connection's own IP version. When one of the two networks is a hosting network and the other an access network (the IPv6 side's hosting class from a listed hosting ASN), the finding is `network.ipv6_leak` (anonymity)."
+          },
+          "udp_egress_v6_cc": {
+            "type": "string",
+            "nullable": true,
+            "description": "Country of `udp_egress_v6` (local GeoLite2 lookup)."
+          },
+          "udp_egress_v6_asn": {
+            "type": "integer",
+            "nullable": true,
+            "description": "ASN of `udp_egress_v6` (local GeoLite2-ASN lookup)."
+          },
+          "udp_egress_v6_org": {
+            "type": "string",
+            "nullable": true,
+            "description": "AS organisation of `udp_egress_v6`."
+          },
+          "udp_egress_v6_hosting": {
+            "type": "boolean",
+            "description": "`udp_egress_v6` is in a hosting/cloud network."
+          },
+          "udp_egress_v6_by_name_only": {
+            "type": "boolean",
+            "description": "`udp_egress_v6_hosting` rests on the organisation's name alone, not on a listed hosting ASN; such a class never counts for `network.ipv6_leak`."
+          },
+          "honeypot_trap": {
+            "type": "boolean",
+            "description": "The page's never-visible lazy decoy image was requested."
+          },
+          "honeypot_in_view": {
+            "type": "boolean",
+            "description": "Every lazy decoy image in view was requested, the page hidden or not. Only the decoys' CSS cascade tells those images from the trap, so beside an untouched trap this shows a CSS engine laid the page out; `network.interception` and a `network.tcp_relay` read from a SYN of another OS than the User-Agent's need it (one read from the TCP timestamp clock does not). False without a valid page token."
+          },
+          "honeypot_css_conflict": {
+            "type": "boolean",
+            "description": "Decoys for mutually exclusive CSS pointer media queries were both requested."
+          },
+          "css_pointer": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["coarse", "fine", "none", null],
+            "description": "Primary pointer as the CSS engine reported it through the decoy media queries."
+          },
+          "css_small_screen": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The phone-sized device-width decoy loaded; null until a pointer decoy shows CSS was evaluated."
+          },
+          "honeypot_order": {
+            "type": "string",
+            "description": "Decoy request order as `<role>@<ms>` (e eager, l lazy in view, t lazy trap, c/f/n pointer coarse/fine/none, s small screen). Telemetry; not scored."
+          },
+          "proxy_headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proxy_private_client": {
+            "type": "boolean"
+          },
+          "tcp_clock_hz": {
+            "type": "integer",
+            "nullable": true,
+            "description": "TCP timestamp clock rate, Hz, from this connection's own handshake (ACK TSval minus SYN TSval over the handshake RTT, from 30 ms), while the packet capture would still hold it (about 90 s). Without an exact SYN of its own (always over HTTP/3), the first /ws connection's of the page load. A rate no real stack has scores `network.tcp_clock`."
+          },
+          "ws_tcp_clock_hz": {
+            "type": "integer",
+            "nullable": true,
+            "description": "TCP timestamp clock rate, Hz, the page load's three /ws SYNs agreed on, each over a handshake of 50 ms or more, while the packet capture would still hold them (about 90 s): their median. Under tcp_clock_class `other` the three share only that class (any rate outside 50-400 and 700-1300 Hz), not a rate, and this is just their median. Null when one was missing, voided or shorter, when their classes or their stacks disagreed (tcp_clock_class `mixed`), and on the first GET."
+          },
+          "tcp_clock_class": {
+            "type": "string",
+            "enum": ["-", "ms", "jiffies", "other", "mixed"],
+            "description": "Class of the page load's TCP timestamp clock readings, this connection's own (tcp_clock_hz over an exact handshake of 50 ms or more) and the /ws one (ws_tcp_clock_hz), computed for every verdict and User-Agent and logged without the rate: `-` none, `ms` a 1 ms clock (700-1300 Hz: Linux 4.13 and later, macOS, iOS), `jiffies` a kernel tick (50-400 Hz: Linux before 4.13), `other` another rate, `mixed` readings or /ws SYNs that disagree. `network.tcp_relay` uses it under a page that reports an x86-64 desktop Linux Chromium 120 or later (UA-CH architecture `x86`, navigator.platform `Linux x86_64` in page and worker, no touch points): a `jiffies` load whose three /ws SYNs agreed on a kernel tick (ws_tcp_clock_hz set) means a system older than any Linux that Chrome supports opened the connection (POST /me only, never the first GET). This connection's own reading alone never fires it; it can only make the load `mixed`."
+          },
+          "rtt_budget": {
+            "type": "object",
+            "nullable": true,
+            "description": "How far the round trip through this connection's exit leaves room to go: every round trip the server times runs client, exit (the address GeoIP places in geo_cc), server, and the exit's own leg is expected no faster than its country's floor to this server (the low end of the country's round-trip band measured to this server's location: production's Frankfurt host), so the rest bounds the client's leg to the exit. Computed for every verdict that carries a valid /ws batch, from this client's own measurements only: the batch's app round trip (ws_net_rtt_ms), raised to this client's handshake (the page's agreeing /ws handshakes, this connection's exact handshake, or over HTTP/3 the judged QUIC round trip) when that is longer. A TCP-terminating relay (a SOCKS or CONNECT proxy, a browser \"VPN\") hides its client's leg from every handshake but not from the pings, so a handshake alone gives none; never from the per-IP fallback. Null without geo_cc or a valid batch, or when one of them, or the exit's own ICMP echo (icmp_rtt_ms), undercuts the country's floor (the exit is then not where GeoIP puts it, as with a VPN's \"virtual location\"). The bands are measured per server location (Frankfurt for production). Shown only: it changes no score, finding, log line or hash. The homepage never names a country in out_of_reach as where the visitor is probably from.",
+            "required": ["exit_cc", "rtt_ms", "rtt_source", "exit_floor_ms", "budget_ms", "out_of_reach"],
+            "properties": {
+              "exit_cc": {"type": "string", "description": "geo_cc: the exit's country."},
+              "rtt_ms": {"type": "number", "format": "double", "description": "The round trip the budget starts from, ms."},
+              "rtt_source": {"type": "string", "enum": ["ws_tcp", "tcp", "quic", "app"], "description": "Which measurement rtt_ms is: the /ws handshakes (the higher of two when only two were captured), this connection's own handshake, the judged QUIC round trip (its minimum), or the /ws app round trip (ws_net_rtt_ms)."},
+              "exit_floor_ms": {"type": "integer", "description": "The exit country's floor to this server, ms."},
+              "budget_ms": {"type": "number", "format": "double", "description": "rtt_ms minus exit_floor_ms, at least 0: the most the client's leg to the exit can take."},
+              "out_of_reach": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "ISO 3166 codes of the countries whose leg to the exit needs more than budget_ms, sorted; never exit_cc. A leg needs at least the great-circle distance between the two countries' anchors (tzdata zone cities plus the hubs of large countries), less 1,000 km at each end, at 100 km per ms of round trip (light in fiber); from the UAE, Bahrain, Kuwait, Oman, Qatar, Saudi Arabia and Iran to an exit in Austria, Germany, the United Kingdom or Greece, the routes measured (2026-10-26), the distance between the anchors at a speed 25% above the fastest round trip measured on that route. A country without anchors is never listed."
+              }
+            }
+          },
+          "fetch_metadata_missing": {
+            "type": "boolean",
+            "description": "True when the request did not carry the same-origin fetch() tuple the page sends (Sec-Fetch-Site: same-origin, Sec-Fetch-Mode: cors, Sec-Fetch-Dest: empty): no Sec-Fetch-* header at all, a navigation's tuple (Sec-Fetch-Mode: navigate, as when /me is opened directly) or another one. fetch_metadata_conflict names the shape unless no Sec-Fetch-* header was sent. Computed for every User-Agent; scored (protocol.fetch_metadata) only under a Chromium 80+ or Firefox User-Agent, Firefox forks (Pale Moon, Basilisk, SeaMonkey, Servo, KaiOS, Waterfox before Firefox 90) excepted."
+          },
+          "fetch_metadata_conflict": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reason of the protocol.fetch_metadata finding unless no Sec-Fetch-* header was sent at all. With fetch_metadata_missing: the shape sent instead of the page's tuple (a navigation's, or another). Without it: a header that contradicts the tuple, either Sec-Fetch-User (browsers send it on navigations only) or, on a POST, a missing Origin. Null otherwise. Computed for every User-Agent; scored only under the User-Agents fetch_metadata_missing names."
+          },
+          "accept_language": {
+            "type": "string",
+            "nullable": true,
+            "description": "Primary language subtag of the request's first Accept-Language entry, compared with the page's first navigator.languages entry (consistency.accept_language)."
+          },
+          "accept_language_absent": {
+            "type": "boolean",
+            "description": "The request carried no Accept-Language, or an empty or `*` one. Under a Chromium User-Agent while the page reports a language, this is consistency.accept_language_missing."
+          },
+          "chrome_brand": {
+            "type": "boolean",
+            "description": "sec-ch-ua names the brand \"Google Chrome\" exactly."
+          },
+          "ch_chromium_major": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The Chromium major sec-ch-ua names, compared with the page's navigator.userAgentData brands."
+          }
+        }
+      },
+      "SynIpLayer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "df",
+          "id_zero",
+          "ip_ecn",
+          "tcp_ecn"
+        ],
+        "description": "IP-layer bits of a TCP SYN, shown and counted, in no hash and scored by no rule of their own: DF clear with IP-ID 0 is only one of the crafted-SYN tells behind `p0f_label` `BOT_SCANNER`, on an already sparse SYN. They describe whoever last wrote the IP header: NAT64/464XLAT translators clear DF and choose the ID, and pf scrub rewrites them. ECN setup changes between connections of one host (a retransmitted SYN drops it). The raw IP-ID, DSCP and IPv6 flow label are not kept.",
+        "properties": {
+          "df": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "IPv4 Don't Fragment. null on IPv6."
+          },
+          "id_zero": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The IPv4 identification is 0. null on IPv6."
+          },
+          "ip_ecn": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3,
+            "description": "ECN codepoint of the IPv4 TOS byte or the IPv6 traffic class."
+          },
+          "tcp_ecn": {
+            "type": "string",
+            "enum": [
+              "off",
+              "classic",
+              "accurate",
+              "other"
+            ],
+            "description": "ECN setup the SYN asks for: `classic` = CWR and ECE (RFC 3168), `accurate` = AE, CWR and ECE (Accurate ECN), `other` = any other combination."
+          }
+        }
+      },
+      "ClientSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Optional browser-probe input for `/me`. The server ignores any undeclared score/action fields.",
+        "properties": {
+          "ua": {
+            "type": "string",
+            "nullable": true
+          },
+          "webrtc": {
+            "$ref": "#/components/schemas/WebRtcSignals"
+          },
+          "js": {
+            "$ref": "#/components/schemas/JsSignals"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/LocaleSignals"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageSignals"
+          },
+          "screen": {
+            "$ref": "#/components/schemas/ScreenSignals"
+          },
+          "assets": {
+            "$ref": "#/components/schemas/AssetSignals"
+          },
+          "media": {
+            "$ref": "#/components/schemas/MediaSignals"
+          },
+          "interaction": {
+            "$ref": "#/components/schemas/InteractionSignals"
+          },
+          "contexts": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "navigator as the page and as a dedicated worker see it (ua, platform, languages, hardware_concurrency, timezone, to_string_error, in the worker also nan_byte: the top byte of Infinity - Infinity as a float32, 255 on x86 and 127 on ARM; codecs: six 0/1 MediaSource.isTypeSupported bits for avc1, vp9, hev1, mp4a, ogg-opus, av01), plus the names of native getters replaced or imitated by script: navigator fields, plugins/mimeTypes, chrome.app, and the input-event attributes PointerEvent.pressure and UIEvent.sourceCapabilities (skipped where the engine lacks them), and WebGL.getParameter when it names the GPU before WEBGL_debug_renderer_info was requested. In Chromium the dedicated worker also names its `webgl_renderer`, by which a page answering with another GPU is judged, and `shared` is the same view from a shared worker: an override set through DevTools reaches the page and its dedicated workers, but not that one."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "A live re-scoring request after the first verdict. Answered 410 when the page token expired and 429 when it spent its request budget."
+          },
+          "webgl": {
+            "$ref": "#/components/schemas/WebGlSignals"
+          },
+          "webgpu": {
+            "$ref": "#/components/schemas/WebGpuSignals"
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceSignals"
+          },
+          "fonts": {
+            "$ref": "#/components/schemas/OsFontsSignals"
+          },
+          "uach": {
+            "type": "string",
+            "description": "UA Client Hints high-entropy values from JavaScript, architecture:bitness:platformVersion:model. platformVersion is checked for Chromium's N.N.N form and, under a Windows 7/8.1 or unreduced Android User-Agent, for the OS version (consistency.client_hints_js)."
+          },
+          "uach_brands": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "navigator.userAgentData.brands as [brand, major] pairs (brand cut to 48 characters, major to 8). The server reads the first 8 and compares names and majors with uach_full, the Chromium major with sec-ch-ua (consistency.client_hints_js); never hashed."
+          },
+          "uach_full": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "getHighEntropyValues(['fullVersionList']) as [brand, major] pairs, same form as uach_brands. A list with a major that is not 1-6 digits is not compared."
+          },
+          "hp_token": {
+            "type": "string",
+            "nullable": true,
+            "description": "Page-load token issued in honeypot image URLs."
+          }
+        }
+      },
+      "WebRtcSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "supported": {
+            "type": "boolean"
+          },
+          "gathered": {
+            "type": "boolean"
+          },
+          "host_candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "srflx_candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "local_ips": {
+            "type": "array",
+            "description": "Candidate addresses the probe counts as private: RFC 1918, loopback, link-local, unique local, carrier-grade NAT (100.64.0.0/10) and 192.0.0.0/24 (a 464XLAT CLAT's or DS-Lite B4's interface; both since probe v76).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "public_ips": {
+            "type": "array",
+            "description": "Candidate addresses the probe did not count as private (see `local_ips`). Private, link-local, carrier-grade NAT (100.64.0.0/10) and 192.0.0.0/24 addresses among them (sent by probes before v76, or by any client) never count as another address than the connection's.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mdns_only": {
+            "type": "boolean"
+          }
+        }
+      },
+      "JsSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "webdriver": {
+            "type": "boolean"
+          },
+          "headless_hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "nullable": true
+          },
+          "plugins": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mime_types": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hardware_concurrency": {
+            "type": "integer"
+          },
+          "device_memory": {
+            "type": "number",
+            "format": "float"
+          },
+          "platform": {
+            "type": "string",
+            "nullable": true
+          },
+          "ua_data_platform": {
+            "type": "string",
+            "nullable": true
+          },
+          "max_touch_points": {
+            "type": "integer"
+          },
+          "automation_props": {
+            "type": "array",
+            "description": "Automation driver markers the probe found: names from its fixed list of driver globals (`callPhantom`, `__nightmare`, `domAutomation`…), `cdc_doc_prop` (an older ChromeDriver's `$cdc_` key on `document`) and `cdc_win_prop` (ChromeDriver's `cdc_` globals on `window`, as ChromeDriver 155 sets them), `cdc_renamed` (the same copies of Array, Promise and Symbol under other names), `cdp_binding` (a DevTools `Runtime.addBinding` function on `window`) and `history_unthrottled` (Chromium started with `--disable-ipc-flooding-protection`, a Puppeteer and Playwright default). Any entry scores `automation.driver_property`.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "devtools_client": {
+            "type": "boolean",
+            "description": "A DevTools client with the Runtime domain enabled is attached to the page: an automation driver, or an open DevTools window. Scores `automation.devtools_client`, once with `automation.devtools_input`."
+          },
+          "permission_anomaly": {
+            "type": "boolean"
+          },
+          "pdf_viewer_enabled": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "LocaleSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          },
+          "tz_offset_min": {
+            "type": "integer"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "locale": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "StorageSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "opfs": {
+            "type": "boolean"
+          },
+          "sync_access": {
+            "type": "boolean"
+          },
+          "cross_origin_isolated": {
+            "type": "boolean"
+          },
+          "timer_resolution_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "read_median_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "read_p10_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "read_p90_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "read_stdev_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "read_min_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "write_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "quota_mb": {
+            "type": "number",
+            "format": "double"
+          },
+          "storage_class": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "ssd",
+              "slow",
+              "unknown"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ScreenSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "avail_width": {
+            "type": "integer"
+          },
+          "avail_height": {
+            "type": "integer"
+          },
+          "device_pixel_ratio": {
+            "type": "number",
+            "format": "float"
+          },
+          "color_depth": {
+            "type": "integer"
+          },
+          "inner_width": {
+            "type": "integer"
+          },
+          "inner_height": {
+            "type": "integer"
+          }
+        }
+      },
+      "AssetSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "loaded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "avg_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "page_hidden": {
+            "type": "boolean",
+            "description": "The page was hidden (background tab, prerender) before the probe reported; lazy decoys are then neither required in the image count nor scored as the trap. It does not stand in for the layout `network.interception` and a `network.tcp_relay` read from a SYN of another OS need (`honeypot_in_view`, no trap requested); one read from the TCP timestamp clock needs no layout."
+          }
+        }
+      },
+      "InteractionSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "How the page was scrolled and touched, counted from page start. Sent with the first POST /me and again, live, when it changes; the server re-scores the whole visit each time.",
+        "properties": {
+          "reported": {"type": "boolean"},
+          "scroll_touch": {"type": "integer", "minimum": 0, "description": "Scroll gestures started by a finger."},
+          "scroll_wheel": {"type": "integer", "minimum": 0},
+          "scroll_key": {"type": "integer", "minimum": 0},
+          "scroll_pointer": {"type": "integer", "minimum": 0},
+          "scroll_none": {"type": "integer", "minimum": 0, "description": "Scroll gestures with no input before them."},
+          "scroll_none_px": {"type": "integer", "minimum": 0},
+          "scroll_other": {"type": "integer", "minimum": 0, "description": "Scrolls the page explains: restoration, layout change, scroll-to-top."},
+          "viewport_height": {"type": "integer", "minimum": 0},
+          "touches": {"type": "integer", "minimum": 0},
+          "wheel_events": {"type": "integer", "minimum": 0},
+          "mouse_moves": {"type": "integer", "minimum": 0},
+          "untrusted": {"type": "integer", "minimum": 0, "description": "Input events with isTrusted=false, except keyboard extensions' link-hint clicks: in a browser with PointerEvent, a pointerdown that is not a PointerEvent (no pointerId; Vimium's and Surfingkeys') and, in Gecko, a pointerdown with pointerId 0, isPrimary and pressure 0.5 (Vimium C's copy of Firefox's mouse), each with the untrusted mousedown or click within 100 ms of it; in Blink, an untrusted mousedown or click carrying sourceCapabilities (Vimium C's), which also takes back an untrusted pointerdown counted within the 100 ms before it (the count, and its untrusted_types entry when that pointerdown added it) and excuses the untrusted mousedown or click within 100 ms after it."},
+          "untrusted_types": {"type": "array", "items": {"type": "string"}},
+          "activation_no_input": {"type": "boolean", "description": "Chromium only: the page became user-activated (navigator.userActivation.hasBeenActive) while focused, with nothing focused inside it, before any trusted key, pointer, touch, click, drag or focus event reached it; a script evaluated with a user gesture. False when the page started out active or was ever hidden, or when a scroll, a script-dispatched input event or a <div> added directly under <html> (a keyboard extension's hints; Playwright's screenshot mask, highlight and style add other elements there) came within 400 ms of the activation with no trusted press after it. Not scored under an Android WebView User-Agent (`; wv)`)."},
+          "devtools_presses": {"type": "integer", "minimum": 0, "description": "Blink only: trusted primary-button mouse presses from the input pipeline that reported pressure 0 with the button down (DevTools Input.dispatchMouseEvent's default; mice and touchpads report 0.5), not an accessibility action (whose mouse events carry no sourceCapabilities). Scored under a desktop Chromium User-Agent only."},
+          "pressure_pointer": {"type": "boolean", "description": "A pen, a tilted pointer or a fractional pressure other than 0.5 was seen on the page; devtools_presses is then not scored."},
+          "fast_consent": {"type": "integer", "minimum": 0, "maximum": 1, "description": "1 when the privacy notice's button was pressed within 150 ms of the notice painting (measured from the first animation frame after it was shown), quicker than a person reacts, by the page's first trusted input: a mouse press after one or two mouse moves, the last within 5 ms of the press, on a clock finer than 2 ms, in a page that was never hidden, in a browser whose Event Timing shows no input before the probe started (browsers without Event Timing, such as WebKit before Safari 26.2, always send 0). Computed in the page; no timing is sent. Scored as `automation.instant_click`."},
+          "driver_marker": {"type": "boolean", "description": "Any engine: an element was added directly to <body> whose inline style runs the `show-pointer-ani` animation, the red dot some browser-automation drivers put first in <body> when they click, removed a moment later: nodriver on each click, zendriver on its script click, SeleniumBase on an explicit `flash()`; zendriver's mouse click and SeleniumBase's CDP-mode `click_with_offset` (unless the page keeps PerimeterX's `pxsid` or a `PIM-SESSION-ID` in sessionStorage) only when the clicked element is still there after the press (a click that removes it, such as on the privacy notice's button, draws nothing). false therefore does not mean that none of these drivers clicked. Elements nested deeper and other animation names do not count. Scored as `automation.driver_marker`."}
+        }
+      },
+      "MediaSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "CSS media features as matchMedia evaluates them, plus touch APIs.",
+        "properties": {
+          "reported": {
+            "type": "boolean"
+          },
+          "pointer": {
+            "type": "string",
+            "description": "`coarse`, `fine`, `none`, or empty when unsupported."
+          },
+          "any_pointer": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hover": {
+            "type": "string"
+          },
+          "any_hover": {
+            "type": "boolean"
+          },
+          "touch_events": {
+            "type": "boolean"
+          },
+          "orientation": {
+            "type": "string"
+          },
+          "gamut": {
+            "type": "string"
+          },
+          "device_width": {
+            "type": "integer",
+            "description": "CSS device-width in px; -1 when unsupported."
+          },
+          "device_height": {
+            "type": "integer"
+          },
+          "dpr_match": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "devicePixelRatio falls inside the CSS resolution (±0.01)."
+          },
+          "brave": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WebGlSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "vendor": {
+            "type": "string"
+          },
+          "renderer": {
+            "type": "string"
+          },
+          "params": {
+            "type": "string"
+          },
+          "shader": {
+            "type": "string",
+            "description": "The language the browser translated a fixed shader into for its graphics API: hlsl, msl, spirv or glsl; empty when unknown. Compared with the API the renderer string names."
+          },
+          "patched": {
+            "type": "boolean",
+            "description": "The unmasked renderer was answered before the page asked for its extension, which no browser does: a script answers for WebGL."
+          }
+        }
+      },
+      "WebGpuSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "The WebGPU adapter returned for powerPreference low-power. Compared with the WebGL GPU across the Apple hardware boundary only (Chromium UAs).",
+        "properties": {
+          "reported": {
+            "type": "boolean",
+            "description": "The probe answered within its 1.5 s timeout."
+          },
+          "present": {
+            "type": "boolean",
+            "description": "navigator.gpu exists in a secure context."
+          },
+          "adapter": {
+            "type": "boolean",
+            "description": "requestAdapter returned an adapter."
+          },
+          "vendor": {
+            "type": "string",
+            "description": "adapter.info.vendor lowercased (apple, nvidia, amd, intel, google…); empty unless it matches ^[a-z0-9-]{1,24}$."
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "A software fallback adapter (SwiftShader, WARP)."
+          }
+        }
+      },
+      "DeviceSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Measured under a phone User-Agent only and held to reference values of real devices (consistency.device_reference).",
+        "properties": {
+          "stack_depth": {
+            "type": "integer",
+            "description": "Calls a plain recursion reaches on the page's main thread, under an iPhone User-Agent; else 0."
+          },
+          "speed": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "lds-capture workloads by name@version, the faster of two runs in ms. Scored only beside another contradiction, and only when faster than any real phone."
+          }
+        }
+      },
+      "OsFontsSignals": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Whether any font that ships with every install of the OS navigator.userAgent names renders, measured from text layout: Segoe UI, Tahoma, Consolas, Lucida Console (Windows); Helvetica Neue, Menlo, Geneva, Monaco, Avenir (macOS). Scored under a Chromium Windows or macOS User-Agent only (consistency.os_fonts), never hashed.",
+        "properties": {
+          "checked": {
+            "type": "string",
+            "description": "windows or mac: the set measured. Empty when nothing was measured (another OS, Brave, a coarse-only pointer, a font family forced by user CSS, an error); empty never scores."
+          },
+          "present": {
+            "type": "boolean",
+            "description": "At least one of the set changed the width or height of a test string against the monospace, serif or sans-serif fallback."
+          }
+        }
+      },
+      "ServerObservedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "server_observed",
+          "js_collection_enabled",
+          "notice_version"
+        ],
+        "properties": {
+          "server_observed": {
+            "$ref": "#/components/schemas/ServerObserved"
+          },
+          "js_collection_enabled": {
+            "type": "boolean"
+          },
+          "notice_version": {
+            "type": "string"
+          }
+        }
+      },
+      "TelemetryDisabled": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "telemetry_disabled"
+        ],
+        "properties": {
+          "telemetry_disabled": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "ServerObserved": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ip",
+          "ip_prefix",
+          "http_fp",
+          "protocol",
+          "h3_seen",
+          "h3_available",
+          "alpn",
+          "sni_present",
+          "fp_exact",
+          "rtt_exact",
+          "mss_exact"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "description": "Full calling address returned only in this direct server-observation response."
+          },
+          "ip_prefix": {
+            "type": "string",
+            "description": "Coarse /24 IPv4 or /48 IPv6 prefix."
+          },
+          "asn": {
+            "type": "string",
+            "nullable": true
+          },
+          "geo_bucket": {
+            "type": "string",
+            "nullable": true
+          },
+          "rtt_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "mss": {
+            "type": "integer",
+            "nullable": true
+          },
+          "mtu": {
+            "type": "integer",
+            "nullable": true
+          },
+          "p0f_sig": {
+            "type": "string",
+            "nullable": true
+          },
+          "syn_ip": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SynIpLayer"
+              }
+            ],
+            "description": "IP-layer bits of this connection's own TCP SYN (a fresh exact record, never the per-IP fallback). When there is none (always over HTTP/3), those of the page load's three /ws SYNs when all three carry the same bits and are within the sniffer TTL (about 90 s); null otherwise. Also in `network_fp.components.syn_ip`, outside the network hash. Informational: nothing scores it."
+          },
+          "tcp_ts": {
+            "type": "integer",
+            "nullable": true
+          },
+          "tcp_clock_hz": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ja4": {
+            "type": "string",
+            "nullable": true
+          },
+          "ja4_r": {
+            "type": "string",
+            "nullable": true,
+            "description": "Raw (pre-hash) form of `ja4`: its first part, the sorted cipher suites, then the sorted extensions (SNI and ALPN left out) and the signature algorithms, each as four hex digits. Also in `protocol_fp.components.ja4_r`. null when no ClientHello was captured, or when this form would be longer than 4,096 bytes (a hello of more than about 800 entries; a browser's is about 220 bytes): `ja4` still hashes the whole hello, and the rules read its whole cipher list.",
+            "example": "t13d1516h2_002f,0035,009c,009d,1301,1302,1303,c013,c014,c02b,c02c,c02f,c030,cca8,cca9_0005,000a,000b,000d,0012,0017,001b,0023,002b,002d,0033,44cd,fe0d,ff01_0904,0905,0906,0403,0804,0401,0503,0805,0501,0806,0601"
+          },
+          "tls_marks": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 255,
+            "description": "TLS extension markers of this connection's own ClientHello as bits, never another connection's (a per-IP fallback): 1 ALPS draft codepoint 0x4469, 2 ALPS 0x44cd, 4 record_size_limit, 8 delegated_credentials, 16/32/64 compress_certificate zlib/brotli/zstd, 128 another compression algorithm or a malformed list. null = no ClientHello of this connection captured; 0 = captured, none of these. Scored only over TCP under a Firefox 115 or later UA (Gecko, not Pale Moon, Basilisk or Servo): ALPS (1 or 2), or no record_size_limit (4), is another TLS library than Firefox's NSS, `protocol.tls_fingerprint` (`network.interception` when the page's decoys show it rendered, its worker answered and nothing else disagrees). Over HTTP/3, read from the QUIC connection's own ClientHello as the packet capture saw it and not scored itself: the page load's `/ws` hello is judged in its place, and the QUIC ClientHello the HTTP/3 listener read from the same connection is judged as on `/me` (its sort order, transport parameters and ALPS under a Chromium UA, its GREASE under iOS Safari 18 or later; `protocol.quic_fingerprint`). `protocol_fp.components.tls_marks` lists the same bits by name (`alps_old`, `alps_new`, `record_size_limit`, `delegated_credentials`, `cc_zlib`, `cc_brotli`, `cc_zstd`, `cc_other`); they are in no hash.",
+            "example": 34
+          },
+          "http_fp": {
+            "type": "string"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol"
+          },
+          "h3_seen": {
+            "type": "boolean"
+          },
+          "h3_available": {
+            "type": "boolean",
+            "description": "True only while the local HTTP/3 listener is successfully bound."
+          },
+          "alpn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "user_agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "sni_present": {
+            "type": "boolean"
+          },
+          "fp_exact": {
+            "type": "boolean"
+          },
+          "rtt_exact": {
+            "type": "boolean"
+          },
+          "mss_exact": {
+            "type": "boolean"
+          },
+          "chrome_brand": {
+            "type": "boolean",
+            "description": "sec-ch-ua names the brand \"Google Chrome\" exactly."
+          },
+          "ch_chromium_major": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The Chromium major sec-ch-ua names, compared with the page's navigator.userAgentData brands."
+          }
+        }
+      },
+      "ClientObserved": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "All fields are optional/defaulted. Submit coarse or bucketed values rather than raw high-entropy measurements.",
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/ConsentInput"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": "string"
+          },
+          "gl": {
+            "type": "string"
+          },
+          "audio": {
+            "type": "string"
+          },
+          "touch": {
+            "type": "string"
+          },
+          "ua": {
+            "type": "string"
+          },
+          "uach": {
+            "type": "string"
+          },
+          "uach_platform": {
+            "type": "string"
+          },
+          "intl": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "languages": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "string"
+          },
+          "screen": {
+            "type": "string"
+          },
+          "storage_capability": {
+            "type": "string"
+          },
+          "webgl": {
+            "type": "string"
+          },
+          "webgpu": {
+            "type": "string"
+          },
+          "canvas": {
+            "type": "string"
+          },
+          "audio_context": {
+            "type": "string"
+          },
+          "media_codecs": {
+            "type": "string"
+          },
+          "shared_ua": {
+            "type": "string",
+            "description": "navigator.userAgent as a shared worker sees it, empty when none answered. Where it names another OS or a headless browser, the page's User-Agent is an override (`consistency.navigator_override`). Scored only, never hashed."
+          },
+          "gpu_worker": {
+            "type": "string",
+            "description": "The WebGL renderer a dedicated worker draws on, empty when none answered and in Brave. Where the page names another, `gpu` was replaced: `browser.gpu`, and the worker's is judged instead. Scored only, never hashed."
+          },
+          "devtools_client": {
+            "type": "boolean",
+            "description": "As `ClientSignals.js.devtools_client` (`automation.devtools_client`). Scored only, never hashed."
+          },
+          "worker_platform": {
+            "type": "string",
+            "nullable": true,
+            "description": "navigator.platform as a dedicated worker sees it, null when none answered. Compared with `platform` (`consistency.navigator_override`) and read for `network.tcp_relay`'s old-kernel clock, never hashed."
+          },
+          "media_codecs_worker": {
+            "type": "string",
+            "description": "media_codecs as a dedicated worker sees it (six 0/1 MediaSource bits). Scored against the Google Chrome brand, never hashed. Non-empty, it also says a worker answered: with the decoys of the `hp_token` page showing a CSS engine laid it out and nothing else against the browser, a TLS ClientHello of another stack is then `network.interception` (a TLS-inspecting proxy) rather than `protocol.tls_fingerprint`, and a TCP SYN of another OS than the User-Agent's `network.tcp_relay` rather than `consistency.os_user_agent`, as on `/me`."
+          },
+          "uach_brands": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "navigator.userAgentData.brands as [brand, major] pairs, as in ClientSignals.uach_brands. Scored only (consistency.client_hints_js), never hashed."
+          },
+          "uach_full": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "fullVersionList as [brand, major] pairs, as in ClientSignals.uach_full. Scored only, never hashed."
+          },
+          "webgpu_vendor": {
+            "type": "string",
+            "description": "The WebGPU adapter's vendor token (empty for a fallback or missing adapter). Compared with gpu across the Apple hardware boundary, never hashed."
+          },
+          "fonts": {
+            "$ref": "#/components/schemas/OsFontsSignals"
+          },
+          "wasm": {
+            "type": "string"
+          },
+          "webrtc_public_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The page's WebRTC candidate addresses the probe did not count as private, as `ClientSignals.webrtc.public_ips` (probe v78 and later). Scored only, never hashed: beside `webrtc_srflx` and the UDP egress our TURN endpoint saw for the `hp_token` page, `network.webrtc_split` as on `/me`."
+          },
+          "webrtc_srflx": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The page's server-reflexive WebRTC candidate addresses, as `ClientSignals.webrtc.srflx_candidates`. Scored only, never hashed."
+          },
+          "webdriver": {
+            "type": "boolean"
+          },
+          "automation": {
+            "type": "boolean"
+          },
+          "permission_anomaly": {
+            "type": "boolean"
+          },
+          "session_present": {
+            "type": "boolean"
+          },
+          "webauthn_registered": {
+            "type": "boolean",
+            "deprecated": true,
+            "description": "Accepted for compatibility and ignored; never scored."
+          },
+          "webauthn_available": {
+            "type": "boolean",
+            "deprecated": true,
+            "description": "Accepted for compatibility and ignored; never scored."
+          },
+          "platform_attestation_type": {
+            "type": "string",
+            "nullable": true,
+            "deprecated": true,
+            "description": "Accepted for compatibility and ignored; never scored."
+          }
+        }
+      },
+      "ConsentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "notice_version": {
+            "type": "string"
+          },
+          "security_purpose": {
+            "type": "boolean"
+          },
+          "analytics_consent": {
+            "type": "boolean"
+          },
+          "tracking_consent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Observation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "timestamp",
+          "consent",
+          "device_core",
+          "network_fp",
+          "protocol_fp",
+          "browser_fp",
+          "runtime_render_fp",
+          "risk",
+          "temporal",
+          "auth_continuity",
+          "disabled_research_signals"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [
+              21
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/ConsentOutput"
+          },
+          "device_core": {
+            "$ref": "#/components/schemas/FingerprintGroup"
+          },
+          "network_fp": {
+            "$ref": "#/components/schemas/FingerprintGroup"
+          },
+          "protocol_fp": {
+            "$ref": "#/components/schemas/FingerprintGroup"
+          },
+          "browser_fp": {
+            "$ref": "#/components/schemas/FingerprintGroup"
+          },
+          "runtime_render_fp": {
+            "$ref": "#/components/schemas/FingerprintGroup"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/Risk"
+          },
+          "temporal": {
+            "$ref": "#/components/schemas/Temporal"
+          },
+          "auth_continuity": {
+            "$ref": "#/components/schemas/AuthContinuity"
+          },
+          "disabled_research_signals": {
+            "$ref": "#/components/schemas/DisabledResearchSignals"
+          }
+        }
+      },
+      "ConsentOutput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "notice_version",
+          "security_purpose",
+          "analytics_consent",
+          "tracking_consent"
+        ],
+        "properties": {
+          "notice_version": {
+            "type": "string"
+          },
+          "security_purpose": {
+            "type": "boolean"
+          },
+          "analytics_consent": {
+            "type": "boolean"
+          },
+          "tracking_consent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FingerprintGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hash",
+          "components"
+        ],
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "Short, domain-separated HMAC group identifier."
+          },
+          "components": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "Risk": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bot_score",
+          "site_risk",
+          "network_risk",
+          "anonymity",
+          "anonymity_flags",
+          "browser_risk",
+          "protocol_mismatch_score",
+          "temporal_drift_score",
+          "automation_score",
+          "contradiction_score",
+          "confidence",
+          "evidence_confidence",
+          "evidence_families",
+          "insufficient_evidence",
+          "final_action",
+          "reasons",
+          "signals"
+        ],
+        "properties": {
+          "bot_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "site_risk": {
+            "$ref": "#/components/schemas/SiteRisk"
+          },
+          "network_risk": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Same value as `anonymity`."
+          },
+          "anonymity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Anonymity score, grouped and capped as `/me`'s `anonymity` (tunnel, latency, locale; caps 45/40/20), from the same path evidence: the connection's SYN (its MSS and VPN label, a peer a few hops away, a relay's SYN of another OS), its ASN, reverse name and latency, the page's DNS resolver, the forwarding headers of the request, the UDP our TURN endpoint saw for the `hp_token` page and the page's WebRTC addresses (`webrtc_public_ips`). It never decides `final_action`; it raises `site_risk.government` and `site_risk.financial` as on `/me`."
+          },
+          "anonymity_flags": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Short labels of what the anonymity score saw, from the same set as `/me`'s `anonymity_flags` (e.g. `VPN`, `datacenter`, `TLS interception`, `tunnel latency`, `no QUIC`, `locale mismatch`)."
+          },
+          "browser_risk": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "protocol_mismatch_score": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Points of what the server saw of the request itself (the second family of the review_block gate). Its transport stack is judged as on `/me`, from the same connection: the TCP ClientHello (over HTTP/3 the page load's `/ws` one), the HTTP/2 connection preface, over HTTP/3 the request preface and the QUIC ClientHello with its first Initial packet number, as one finding at its strongest part (`protocol.tls_fingerprint`, `protocol.h2_fingerprint`, `protocol.h3_fingerprint` or `protocol.quic_fingerprint`), and the TLS server name against the Host (`protocol.sni_host`). When the page token's decoys show a page a CSS engine laid out, its worker answered (`media_codecs_worker`) and nothing else counts against the browser, those findings are one `network.interception` on the anonymity axis instead, not counted here. A TCP SYN of another OS than the User-Agent's (`consistency.os_user_agent`, 70) or a scanner-shaped one (`network.scanner`, 50) counts here as on `/me`, as does a crafted one (95, `review_block` alone) and one with extra IP headers (`network.stack_anomaly`, 40, or `network.interception` on a page that rendered): with the page's own views naming another OS, once at the strongest one's points; on a page laid out whose worker answered and nothing in the browser's own views against its identity, it is a relay instead (`network.tcp_relay`, or named in `network.interception`), not counted here."
+          },
+          "temporal_drift_score": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Always 0. Drift is reported in temporal.drift_score and is not scored."
+          },
+          "automation_score": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "contradiction_score": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "evidence_confidence": {
+            "type": "string",
+            "enum": ["insufficient", "low", "medium", "high"]
+          },
+          "evidence_families": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "insufficient_evidence": {
+            "type": "boolean"
+          },
+          "final_action": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "allow_log",
+              "challenge",
+              "review_block"
+            ],
+            "description": "Advisory action. Score bands are 0-29 allow, 30-59 allow_log, 60-79 challenge, and 80-100 review_block. The multi-modality safety gate downgrades a nominal review_block to challenge unless two independent signal families, what the request body reports and what the server saw of the request itself, each bring at least 10 points, navigator.webdriver is true, or the TCP SYN is a crafted one (95 points). As on `/me`, a TCP SYN of another OS with nothing in the browser's views against its identity and no decoys against a rendering page (a slow relay: the worker did not answer) is no block family, nor are the transport findings beside it unless the rest blocks without it."
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Backward-compatible English findings. Do not branch on wording.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signals": {
+            "type": "array",
+            "description": "Structured stable counterparts to `reasons`, in the same order.",
+            "items": {
+              "$ref": "#/components/schemas/DetectionSignal"
+            }
+          }
+        }
+      },
+      "Temporal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prior_observations",
+          "closest_prior_match_pct",
+          "drift_score"
+        ],
+        "properties": {
+          "prior_observations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "closest_prior_match_pct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "drift_score": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      },
+      "AuthContinuity": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Echo of client-asserted fields; never scored. verified_device_binding is always false and last_verified_at null: no WebAuthn ceremony is run.",
+        "required": [
+          "session_present",
+          "webauthn_registered",
+          "webauthn_available",
+          "verified_device_binding"
+        ],
+        "properties": {
+          "session_present": {
+            "type": "boolean"
+          },
+          "webauthn_registered": {
+            "type": "boolean"
+          },
+          "webauthn_available": {
+            "type": "boolean"
+          },
+          "platform_attestation_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_device_binding": {
+            "type": "boolean"
+          },
+          "last_verified_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DisabledResearchSignals": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Invasive research signals that this service deliberately does not collect. Values are always false.",
+        "required": [
+          "drawnapart_gpu_timing",
+          "sensorid_calibration",
+          "hsts_supercookie",
+          "favicon_supercookie",
+          "etag_supercookie",
+          "tcp_clock_skew_tracking",
+          "tls_ticket_identifier_tracking"
+        ],
+        "properties": {
+          "drawnapart_gpu_timing": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "sensorid_calibration": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "hsts_supercookie": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "favicon_supercookie": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "etag_supercookie": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "tcp_clock_skew_tracking": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "tls_ticket_identifier_tracking": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        }
+      },
+      "ServicesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "services"
+        ],
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceEntry"
+            }
+          }
+        }
+      },
+      "ServiceEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "category",
+          "description",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "ContactOptionsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contacts"
+        ],
+        "properties": {
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactOption"
+            }
+          }
+        }
+      },
+      "ContactOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "label",
+          "href",
+          "security"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "email",
+              "pgp-key",
+              "signal"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "security": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

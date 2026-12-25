@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "scope": "country",
+  "bands": {
+    "DE": { "min_ms": 0, "max_ms": 85 },
+    "GB": { "min_ms": 0, "max_ms": 105 },
+    "US": { "min_ms": 0, "max_ms": 230 }
+  }
+}

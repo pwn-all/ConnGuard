@@ -1,0 +1,15 @@
+# ConnGuard reverse DNS (optional); started by
+# unbound-rdns-flush.timer.
+#
+# Empties unbound's memory of reverse names. Measured on unbound 1.26.1:
+# `unbound-control flush_zone in-addr.arpa` only marks entries expired (102
+# messages and 417 rrsets before and after), and `reload` empties those but
+# keeps the infrastructure cache, which names reverse zones down to their
+# delegation (a /24 such as 2.0.192.in-addr.arpa). A restart drops it all;
+# unbound keeps no cache on disk (no cachedb module).
+[Unit]
+Description=Clear unbound's cache of reverse names (ConnGuard rDNS)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart unbound.service

@@ -1,0 +1,50 @@
+<VirtualHost *:80>
+    ServerName @SITE@
+    # Certificate renewal: certbot --webroot -w /var/www/html
+    DocumentRoot /var/www/html
+    RedirectMatch 308 "^(?!/\.well-known/acme-challenge/)(.*)" "https://@SITE@$1"
+</VirtualHost>
+<VirtualHost *:443>
+    ServerName @SITE@
+    SSLEngine on
+    SSLCertificateFile "@CERT@"
+    SSLCertificateKeyFile "@KEY@"
+
+    ProxyRequests Off
+    ProxyPreserveHost On
+    ProxyTimeout 60
+    UseCanonicalName On
+    AllowEncodedSlashes Off
+    LogFormat "%a [%t] \"%m %U %H\" %>s %B" connguard_safe
+    CustomLog ${APACHE_LOG_DIR}/connguard-access.log connguard_safe
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set Cache-Control "private, no-store"
+
+    # guard.lua removes X-Forwarded*, X-Original-* and X-ConnGuard-*.
+    RequestHeader unset Forwarded early
+    RequestHeader unset Proxy early
+    RequestHeader unset Fastly-Client-IP early
+    RequestHeader unset X-Client-IP early
+    RequestHeader unset X-Cluster-Client-IP early
+    RequestHeader unset X-Originating-IP early
+    RequestHeader unset X-Remote-IP early
+    RequestHeader unset X-Remote-Addr early
+    RequestHeader unset Client-IP early
+    RequestHeader unset True-Client-IP early
+    RequestHeader unset CF-Connecting-IP early
+    RequestHeader unset X-Host early
+    RequestHeader unset X-HTTP-Host-Override early
+    RequestHeader unset X-Rewrite-URL early
+    RequestHeader unset X-Real-IP early
+    RequestHeader unset X-CG-Mode early
+    RequestHeader unset X-CG-Client-IP early
+    RequestHeader set X-Forwarded-Proto "https"
+
+    LuaHookAccessChecker "@RUNTIME@/guard.lua" protect
+    ProxyPass /__connguard/ !
+    ProxyPass / http://@BACKEND@/
+    ProxyPassReverse / http://@BACKEND@/
+    <Location "/">
+        Require all granted
+    </Location>
+</VirtualHost>

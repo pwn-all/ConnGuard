@@ -1,0 +1,10 @@
+# ConnGuard reverse DNS (optional). install.sh does not install it; copy it to
+# /etc/default/unbound with the rest, see deploy/rdns/README.md.
+#
+# Never register unbound as the system resolver. Here resolvconf is
+# resolvectl, which unbound-helper already skips; this keeps it so if the
+# resolvconf package is ever installed.
+RESOLVCONF=false
+# Never take forwarders from resolvconf: its unbound hook would send every
+# visitor address on to the box's upstream resolvers.
+USE_RESOLVCONF_FORWARDS=false

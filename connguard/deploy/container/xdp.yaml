@@ -1,0 +1,10 @@
+# With compose.yaml: drops blocked addresses in the kernel. NET_ADMIN on the host's
+# network may change its interfaces.
+services:
+  connguard:
+    environment:
+      XDP_DROP: ${XDP_DROP:-generic}
+    # Without PERFMON the kernel's verifier refuses the program.
+    cap_add: [NET_ADMIN, BPF, PERFMON]
+    ulimits:
+      memlock: -1

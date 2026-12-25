@@ -1,0 +1,48 @@
+[Unit]
+Description=ConnGuard relying-party authorization gate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=connguard-gate
+Group=connguard-gate
+WorkingDirectory=/opt/connguard/integrations/nginx
+EnvironmentFile=/etc/connguard-gate.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/connguard-gate-venv/bin/python -m uvicorn guard_gate:create_app --factory --host 127.0.0.1 --port 981 --workers 2 --no-proxy-headers --no-access-log --limit-concurrency 128 --timeout-keep-alive 5
+Restart=on-failure
+RestartSec=3
+StateDirectory=connguard-gate
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/connguard-gate
+# Below 1024 no other user of the host can take the port and answer for it.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectProc=invisible
+ProtectClock=true
+ProtectHostname=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+PrivateDevices=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,65 @@
+# Installed by deploy/install.sh with @PREFIX@ filled in. Host settings (the
+# capture interface, SERVER_LOCATION, the DNS-leak probe's addresses) live in
+# the drop-in connguard.service.d/host.conf the script writes beside it, with
+# the capabilities and the system call XDP_DROP needs.
+[Unit]
+Description=ConnGuard (axum-static-https)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=connguard
+Group=connguard
+# What it writes (fp_secret.key, guard.json, admin-users.json); the program, its
+# pages and databases stay root's.
+StateDirectory=connguard
+StateDirectoryMode=0700
+LogsDirectory=connguard
+LogsDirectoryMode=0700
+WorkingDirectory=/var/lib/connguard
+# Read by systemd: the key stays readable to root only.
+LoadCredential=fullchain.pem:@PREFIX@/ssl/fullchain.pem
+LoadCredential=privkey.pem:@PREFIX@/ssl/privkey.pem
+ExecStartPre=/bin/ln -sfn @PREFIX@/static-web static-web
+ExecStartPre=/bin/ln -sfn @PREFIX@/geoip geoip
+ExecStartPre=/bin/ln -sfn /run/credentials/connguard.service ssl
+Environment=RUST_BACKTRACE=1
+ExecStart=@PREFIX@/target/release/axum-static-https
+Restart=always
+RestartSec=3
+LimitNOFILE=1048576
+# XDP_DROP: kernels before 5.11 count eBPF maps as locked memory.
+LimitMEMLOCK=infinity
+# A core dump would hold the keys.
+LimitCORE=0
+
+# Ports below 1024, the passive capture and ICMP.
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

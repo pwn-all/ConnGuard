@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "scope": "region",
+  "bands": {
+    "DE-HE": { "min_ms": 0, "max_ms": 65 },
+    "DE-BY": { "min_ms": 0, "max_ms": 95 },
+    "DE-NW": { "min_ms": 0, "max_ms": 80 }
+  }
+}

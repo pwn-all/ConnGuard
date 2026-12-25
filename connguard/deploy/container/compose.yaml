@@ -1,0 +1,36 @@
+# docker compose -f connguard/deploy/container/compose.yaml up -d --build
+# The host's network: behind Docker's own ConnGuard would fingerprint Docker.
+services:
+  connguard:
+    build:
+      context: ../../..
+      dockerfile: connguard/deploy/container/Dockerfile
+    image: connguard
+    network_mode: host
+    restart: always
+    stop_grace_period: 90s
+    environment:
+      IFACE: ${IFACE:?name of the public interface}
+      WAF_UPSTREAM: ${WAF_UPSTREAM:?addresses of the site, http://127.0.0.1:8000 for example}
+      SERVER_LOCATION: "off"
+      CONNGUARD_ADMIN_ADDR: 127.0.0.1:944
+      CONNGUARD_DRAIN_SECS: ${CONNGUARD_DRAIN_SECS:-0}
+    # FP_HMAC_SECRET, for several nodes
+    env_file:
+      - path: ./secret.env
+        required: false
+    volumes:
+      - state:/var/lib/connguard
+      - ${SSL_DIR:?folder with fullchain.pem and privkey.pem}:/run/connguard/ssl:ro
+      - ${GEOIP_DIR:?folder with GeoLite2-Country.mmdb and GeoLite2-ASN.mmdb}:/run/connguard/geoip:ro
+    read_only: true
+    cap_drop: [ALL]
+    # Ports below 1024, the capture. For XDP_DROP: xdp.yaml.
+    cap_add: [NET_BIND_SERVICE, NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      nofile: 1048576
+      # It would hold the keys.
+      core: 0
+volumes:
+  state:

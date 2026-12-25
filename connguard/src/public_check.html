@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Connection check</title>
+<meta name="description" content="Real-time bot/VPN/proxy risk score from passive network, TLS and behavioral signals — no tracking, no block-lists." />
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+<meta name="theme-color" content="#141a24" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f8f9fb" media="(prefers-color-scheme: light)" />
+<link rel="icon" href="{{BASE}}/logo.svg" />
+<link rel="preload" href="{{BASE}}/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+<style>
+  /* Self-hosted (OFL) so the scanner makes no third-party requests. */
+  @font-face{font-family:"JetBrains Mono";src:url({{BASE}}/fonts/jetbrains-mono-latin.woff2) format("woff2");font-weight:100 800;font-display:swap}
+  @font-face{font-family:"Unbounded";src:url({{BASE}}/fonts/unbounded-800-latin.woff2) format("woff2");font-weight:800;font-display:swap}
+
+  /* Layout: a full-viewport firing range (header + framed ASCII stage), then the
+     "mask off" dossier when the risk is high, then the detections log. The
+     canvas reads these tokens, so both themes reach the drawing too. */
+  :root{
+    --ground:#0f131b; --stage:#141a24; --ink:#e1e6ee; --dim:#7c869a; --line:#283246;
+    --wind:#34405a; --pole:#9ea7b8; --red:#ff3d3d; --amber:#ffb24a; --phos:#8fe6cf;
+    --phos-dim:#3d786b; --ash:#4b5466; --flag-white:#f1f3f6;
+    /* verdict palette the probe paints with */
+    --good:#5fd99a; --warn:#ffb24a; --bad:#ff3d3d; --acc:#8fe6cf; --net:#9db4ff;
+    --f-display:"Unbounded","Arial Black",system-ui,sans-serif;
+    --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --gut:max(16px,env(safe-area-inset-left,0px));
+    color-scheme:dark;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --ground:#eceff3; --stage:#f8f9fb; --ink:#141a24; --dim:#5b6476; --line:#cfd5df;
+      --wind:#cbd2dd; --pole:#5b6476; --red:#d61f1f; --amber:#a86400; --phos:#0b7a63;
+      --phos-dim:#86beb0; --ash:#a3abb9; --flag-white:#97a0b0;
+      --good:#14864f; --warn:#a86400; --bad:#d61f1f; --acc:#0b7a63; --net:#3552b8;
+      color-scheme:light;
+    }
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  html,body{margin:0}
+  body{background:var(--ground);color:var(--ink);font:13px/1.5 var(--f-mono);-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  /* ---- the stage: the whole first screen, edge to edge. The header and the
+     captions float over it; home-stage.js keeps the ASCII scene clear of both. ---- */
+  .canvas-wrap{position:relative;width:100%;height:100vh;height:100svh;min-height:480px;background:var(--stage);overflow:hidden}
+  .canvas-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* The device greets the visitor in their browser's language (home-stage.js). */
+  .hello{position:absolute;left:0;top:0;z-index:1;margin:0;pointer-events:none;padding:4px 10px;
+    border:1px solid var(--phos-dim);background:var(--stage);color:var(--phos);
+    font:600 13px/1.4 var(--f-mono);white-space:nowrap}
+  .hello::after{content:"";position:absolute;left:16px;bottom:-6px;width:9px;height:9px;background:var(--stage);
+    border-right:1px solid var(--phos-dim);border-bottom:1px solid var(--phos-dim);transform:rotate(45deg)}
+  .hello[hidden]{display:none}
+  @media (prefers-reduced-motion:no-preference){.hello{animation:hello-in .5s ease-out both}}
+  @keyframes hello-in{from{opacity:0}to{opacity:1}}
+  .hud{position:absolute;left:0;right:0;z-index:1;pointer-events:none;
+    padding-left:var(--gut);padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .hud a,.hud button{pointer-events:auto}
+  .hud-top{top:0;padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:22px;
+    display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand meter";gap:8px 32px;align-items:start;
+    background:linear-gradient(to bottom,var(--stage) 72%,transparent)}
+  .hud-top .brand{grid-area:brand}
+  .hud-top .meter{grid-area:meter;align-items:flex-end}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;width:max-content}
+  .brand img{height:24px;width:auto;display:block;background:#0a1119;padding:4px 7px;border:1px solid var(--line)}
+  .brand .wm{display:flex;flex-direction:column;line-height:1.1}
+  .brand .wm b{font-size:12px;letter-spacing:.2em;font-weight:700}
+  .brand .wm span{font-size:10px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+  .meter{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .meter-label{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  .meter-row{display:flex;align-items:baseline;gap:12px}
+  .meter-bar{font-size:14px;letter-spacing:-.02em;white-space:nowrap;color:var(--ink)}
+  .meter-val{font-weight:700;font-size:28px;line-height:1;font-variant-numeric:tabular-nums;min-width:4.2ch;text-align:right}
+  .meter-act{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);text-align:right}
+  .meter[data-sev="warn"] .meter-bar,.meter[data-sev="warn"] .meter-val{color:var(--warn)}
+  .meter[data-sev="bad"] .meter-bar,.meter[data-sev="bad"] .meter-val{color:var(--bad)}
+  .meter[data-final="ok"] .meter-act{color:var(--good)}
+  .meter[data-final="warn"] .meter-act{color:var(--warn)}
+  .meter[data-final="bad"] .meter-act{color:var(--bad)}
+  .meter.hit .meter-val{animation:flash .35s ease-out}
+  @keyframes flash{0%{color:var(--red);transform:translateX(3px)}100%{transform:none}}
+
+  .stage-foot{bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding-top:9px;padding-bottom:max(9px,env(safe-area-inset-bottom,0px));
+    border-top:1px solid var(--line);background:color-mix(in srgb,var(--stage) 90%,transparent);color:var(--dim);font-size:12px}
+  .stage-foot b{color:var(--ink);font-weight:500}
+  .stage-foot .st{color:var(--phos)}
+  .stage-foot .st[data-sev="warn"]{color:var(--warn)}
+  .stage-foot .st[data-sev="bad"]{color:var(--bad)}
+  .stage-foot .jump{margin-left:auto;color:var(--ink);text-decoration:none;border:1px solid var(--line);padding:3px 10px}
+  .stage-foot .jump:hover{border-color:var(--red);color:var(--red)}
+
+  /* ---- mask off: matrix-glitch dossier (always a dark terminal) ---- */
+  .reveal{position:relative;width:calc(100% - 2 * var(--gut));max-width:1448px;margin:14px auto 0;background:#05090b;border:1px solid #1d4a40;color:#c8f5e8;overflow:hidden;
+    --mx:#3bffb0; --mx-dim:#1f7a5c; --mx-ink:#c8f5e8}
+  .reveal[hidden]{display:none}
+  .reveal .rain{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:.55}
+  .rv-inner{position:relative;padding:22px clamp(14px,3vw,32px) 26px;background:linear-gradient(180deg,rgba(5,9,11,.2),rgba(5,9,11,.78) 38%)}
+  .rv-kicker{margin:0 0 6px;color:var(--mx);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+  .reveal h2{margin:0;font-family:var(--f-display);font-weight:800;font-size:clamp(20px,3vw,30px);line-height:1.1;color:#eafff7;position:relative;display:inline-block}
+  .glitch::before,.glitch::after{content:attr(data-text);position:absolute;inset:0;pointer-events:none}
+  .glitch::before{color:#ff2a6d;transform:translate(2px,0);clip-path:inset(0 0 60% 0);animation:gl1 2.4s steps(1) infinite;mix-blend-mode:screen}
+  .glitch::after{color:#05d9e8;transform:translate(-2px,0);clip-path:inset(55% 0 0 0);animation:gl2 3.1s steps(1) infinite;mix-blend-mode:screen}
+  @keyframes gl1{0%,86%,100%{clip-path:inset(0 0 100% 0)}88%{clip-path:inset(10% 0 55% 0);transform:translate(4px,-1px)}92%{clip-path:inset(62% 0 8% 0);transform:translate(-3px,1px)}96%{clip-path:inset(30% 0 40% 0);transform:translate(2px,0)}}
+  @keyframes gl2{0%,80%,100%{clip-path:inset(100% 0 0 0)}83%{clip-path:inset(48% 0 22% 0);transform:translate(-4px,1px)}89%{clip-path:inset(5% 0 70% 0);transform:translate(3px,0)}}
+  .rv-sub{margin:8px 0 18px;max-width:72ch;color:#7fb8a6}
+  .rv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .rv-card{border:1px solid #1d4a40;background:rgba(3,14,11,.72);padding:12px 14px;min-width:0}
+  .rv-card h3{margin:0 0 4px;font-size:11px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:#5fae95}
+  .rv-big{margin:0 0 10px;font-size:clamp(17px,2.2vw,22px);font-weight:700;color:var(--mx);text-shadow:0 0 12px rgba(59,255,176,.35);overflow-wrap:anywhere}
+  .rv-conf{display:block;margin-top:2px;font-size:12px;font-weight:400;color:#7fb8a6;text-shadow:none}
+  .rv-list{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:12.5px}
+  .rv-list dt{color:#5fae95}
+  .rv-list dd{margin:0;color:var(--mx-ink);overflow-wrap:anywhere}
+  .rv-list dd.hot{color:#ffcf5c}
+
+  /* ---- detections ---- */
+  .report{max-width:1480px;margin:14px auto 0;padding:0 var(--gut) 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:14px;align-items:start;scroll-margin-top:12px}
+  .panel{background:var(--stage);border:1px solid var(--line);min-width:0}
+  .side{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .panel-head h2{margin:0;font-size:11px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  .btn{font:inherit;font-size:12px;color:var(--ink);background:transparent;border:1px solid var(--line);padding:5px 12px;cursor:pointer}
+  .btn:hover:not(:disabled){border-color:var(--red);color:var(--red)}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn:focus-visible,.jump:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+  /* verdict line: device · IP region · timezone · transport · ACTION */
+  .summary{margin:0;padding:10px 12px 0;font-size:13px;font-weight:500;min-height:1.5em}
+  .summary.scan{color:var(--dim);font-weight:400}
+  .summary .seg.warn{color:var(--warn);text-decoration:underline wavy var(--warn);text-underline-offset:4px}
+  .summary .seg.bad{color:var(--bad);text-decoration:underline wavy var(--bad);text-underline-offset:4px}
+  .summary .seg.act{text-decoration:none;font-weight:700;letter-spacing:.06em}
+  .summary .seg.act.ok{color:var(--good)}
+  .legend{margin:0;padding:6px 12px 10px;color:var(--dim);font-size:11.5px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .tag{display:inline-block;font-size:10px;line-height:16px;letter-spacing:.06em;text-align:center;border:1px solid currentColor;padding:0 4px}
+  .tag.geo{color:var(--amber)}
+  .tag.dev{color:var(--phos)}
+  .tag.net{color:var(--net)}
+  .legend [hidden]{display:none}
+  .log{list-style:none;margin:0;padding:4px 0}
+  .log:empty{display:none}
+  .sig{display:grid;grid-template-columns:42px minmax(0,1fr) 4ch;gap:10px;align-items:start;padding:7px 12px}
+  .sig + .sig{border-top:1px dashed color-mix(in srgb,var(--line) 70%,transparent)}
+  .sig .tag{display:block;margin-top:1px}
+  .lbl{display:block}
+  .val{display:block;color:var(--dim);font-size:11.5px;overflow-wrap:anywhere}
+  .dmg{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+  .sig[data-state="pending"] .lbl{color:var(--dim)}
+  .sig[data-state="incoming"] .dmg{color:var(--red);animation:blink .3s steps(2) infinite}
+  .sig[data-state="hit"] .dmg{font-weight:700;color:var(--warn)}
+  .sig[data-state="hit"].crit .dmg{color:var(--bad)}
+  .sig[data-state="hit"].crit .lbl{color:var(--bad)}
+  @keyframes blink{50%{opacity:.2}}
+  .note{margin:0;padding:10px 12px;color:var(--dim);font-size:11.5px}
+  .log:not(:empty) + .note{border-top:1px solid var(--line)}
+
+  /* context risk tiers */
+  .tiers{padding:6px 12px 12px;display:flex;flex-direction:column;gap:10px}
+  .tier{display:grid;grid-template-columns:minmax(0,1fr) 5ch;gap:4px 10px;align-items:baseline}
+  .tier .tl{color:var(--dim);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+  .tier b{grid-row:span 2;font-size:22px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+  .tier .tb{height:6px;border:1px solid var(--line);position:relative}
+  .tier .tb i{position:absolute;inset:0 auto 0 0;width:0;background:currentColor;transition:width .8s ease}
+  .side-note{margin:0;padding:0 12px 12px;color:var(--dim);font-size:11.5px}
+  .rtts{margin:0;padding:10px 12px 12px;font-size:12px;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
+  .rtts[hidden]{display:none}
+  .rtts-wait{margin:0;padding:10px 12px 12px;font-size:12px;color:var(--dim)}
+  .rtts:not([hidden]) + .rtts-wait{display:none}
+
+  footer{max-width:1480px;margin:0 auto;padding:6px var(--gut) 28px;color:var(--dim);font-size:12px;display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
+  footer nav{display:flex;gap:14px}
+
+  /* honeypot decoys (rendered by the server per page load, see honeypot.rs) —
+     kept out of sight; which of them load, and when, feeds the decoy checks. */
+  .vh{position:absolute;left:-9999px;top:0;width:8px;height:8px;opacity:0;pointer-events:none}
+
+  /* privacy notice: a floating log entry */
+  /* bottom-right on wide screens, so the stage captions (bottom-left) stay readable */
+  .privacy-banner{position:fixed;z-index:40;left:auto;right:max(16px,env(safe-area-inset-right,0px));
+    bottom:max(16px,env(safe-area-inset-bottom,0px));width:min(620px,calc(100% - 32px));display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+    gap:10px 14px;align-items:start;padding:12px 14px;background:var(--stage);border:1px solid var(--line);border-left:3px solid var(--amber);
+    box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:12px;line-height:1.55}
+  .privacy-banner[hidden]{display:none}
+  .privacy-banner .tag{color:var(--amber);margin-top:1px}
+  .privacy-banner p{margin:0;color:var(--dim)}
+  .privacy-banner p b{color:var(--ink);font-weight:500}
+  .privacy-banner p a{color:var(--ink);text-underline-offset:3px}
+  .privacy-banner p a:hover{color:var(--red)}
+
+  @media (max-width:860px){
+    .report{grid-template-columns:minmax(0,1fr)}
+    .rv-grid{grid-template-columns:minmax(0,1fr)}
+  }
+  @media (max-width:640px){
+    .hud-top{gap:10px 16px}
+    .meter-label{font-size:10px}
+    .meter-bar{font-size:9px}
+    .meter-val{font-size:24px}
+    .stage-foot .jump{margin-left:0}
+    .privacy-banner{grid-template-columns:minmax(0,1fr) auto}
+    .privacy-banner .tag{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .sig[data-state="incoming"] .dmg,.meter.hit .meter-val,.glitch::before,.glitch::after{animation:none}
+    .glitch::before,.glitch::after{display:none}
+  }
+</style>
+</head>
+<body data-base="{{BASE}}">
+  <div class="canvas-wrap">
+    <canvas id="cg-scene" data-cc="{{GEO_CC}}" role="img" aria-label="ASCII flag of the country your IP resolves to, and your device, under fire from detections"></canvas>
+    <p class="hello" id="cg-hello" dir="auto" hidden></p>
+    <header class="hud hud-top" id="cg-hud-top">
+      <a class="brand" href="https://pwn-all.com/" rel="noopener">
+        <img src="{{BASE}}/logo.svg" alt="PWN-ALL" width="43" height="24" />
+        <span class="wm"><b>PWN-ALL</b><span>bot &amp; abuse detection</span></span>
+      </a>
+      <h1 class="sr">Connection check</h1>
+      <div class="meter" id="cg-meter" aria-live="polite">
+        <span class="meter-label">Risk score</span>
+        <div class="meter-row"><span class="meter-bar" id="cg-meter-bar" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░</span><span class="meter-val" id="cg-meter-val">··</span></div>
+        <span class="meter-act" id="cg-meter-act">scanning</span>
+      </div>
+    </header>
+    <div class="hud stage-foot" id="cg-hud-foot">
+      <span>Country <b id="cg-cap-country">{{GEO_CC}}</b> <span id="cg-cap-country-by">by IP</span></span>
+      <span>Device <b id="cg-cap-device">…</b></span>
+      <span class="st" id="cg-stage-status" role="status">scanning…</span>
+      <a class="jump" href="#detections">Detections ↓</a>
+    </div>
+  </div>
+
+  <!-- Shown only past the reveal line (risk > 80%): what the connection and the
+       browser give away about the person behind the mask. -->
+  <section class="reveal" id="cg-reveal" hidden aria-labelledby="cg-reveal-title">
+    <canvas class="rain" id="cg-rain" aria-hidden="true"></canvas>
+    <div class="rv-inner">
+      <p class="rv-kicker" id="cg-rv-kicker">// mask off</p>
+      <h2 id="cg-reveal-title" class="glitch" data-text="What we know about you">What we know about you</h2>
+      <p class="rv-sub" id="cg-rv-sub">The risk score crossed 80%, so the cover story no longer holds. This is what your connection and browser give away about the person behind it.</p>
+      <div class="rv-grid">
+        <div class="rv-card">
+          <h3>Probably from</h3>
+          <p class="rv-big" id="cg-rv-where">…</p>
+          <dl class="rv-list" id="cg-rv-where-list"></dl>
+        </div>
+        <div class="rv-card">
+          <h3>Device</h3>
+          <p class="rv-big" id="cg-rv-device">…</p>
+          <dl class="rv-list" id="cg-rv-device-list"></dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="report" id="detections">
+    <section class="panel" aria-labelledby="cg-det-title">
+      <div class="panel-head"><h2 id="cg-det-title">Detections</h2><button class="btn" id="cg-replay" type="button" disabled>Replay</button></div>
+      <!-- Who you look like, and from where — each segment underlined when a
+           finding casts doubt on it, then the action. -->
+      <div class="summary scan" id="cg-summary" role="status" aria-live="polite">analysing your connection…</div>
+      <p class="legend"><span class="tag geo">GEO</span> hits the flag <span class="tag dev">DEV</span> hits the device <span id="cg-legend-net" hidden><span class="tag net">NET</span> hits the server in between</span> · the number is the finding's share of the risk score</p>
+      <ol class="log" id="cg-findings"></ol>
+      <p class="note" id="cg-findings-note">Collecting signals…</p>
+    </section>
+
+    <aside class="side">
+      <!-- The same visitor is a different risk to different kinds of site. -->
+      <section class="panel" id="cg-tiers" aria-labelledby="cg-tiers-title">
+        <div class="panel-head"><h2 id="cg-tiers-title">Context risk for</h2></div>
+        <div class="tiers">
+          <div class="tier"><span class="tl">usual sites</span><b id="tier-usual">·</b><span class="tb"><i></i></span></div>
+          <div class="tier"><span class="tl">government</span><b id="tier-gov">·</b><span class="tb"><i></i></span></div>
+          <div class="tier"><span class="tl">financial</span><b id="tier-fin">·</b><span class="tb"><i></i></span></div>
+        </div>
+        <p class="side-note">Same evidence, different stakes: sensitive sites pay more for a false accept.</p>
+      </section>
+      <!-- Raw latency readout: the RTT measurements that feed proxy/relay detection. -->
+      <section class="panel" aria-labelledby="cg-rtt-title">
+        <div class="panel-head"><h2 id="cg-rtt-title">Latency</h2></div>
+        <p class="rtts" id="cg-rtts" aria-live="polite" hidden></p>
+        <p class="rtts-wait" id="cg-rtts-wait">measuring…</p>
+      </section>
+    </aside>
+  </main>
+
+  <div class="vh" id="cg-assets" aria-hidden="true"{{TURN}}>{{HP_DECOYS}}</div>
+
+  <footer>
+    <span>Live risk score, 0 (clean) → 100 (automated) · no tracking, no block-lists.</span>
+    <nav><a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></nav>
+  </footer>
+
+  <!-- Privacy notice. Shown until acknowledged (remembered in localStorage); the
+       version makes it reappear whenever its text changes. -->
+  <div class="privacy-banner" id="cg-privacy" data-ver="2026-12-24" role="region" aria-label="Privacy notice" hidden>
+    <span class="tag">PRIVACY</span>
+    <p>This scanner reads connection and in-browser security signals to score bot/VPN risk. Raw browser measurements are not stored; short HMAC-derived comparison buckets may stay in memory for up to <b>15&nbsp;minutes</b>.</p>
+    <button type="button" class="btn" id="cg-privacy-ok">Got it</button>
+  </div>
+
+  <noscript><p class="note">JavaScript is disabled. The passive server-side verdict still applies; browser-only checks were not collected.</p></noscript>
+  <script src="{{BASE}}/products/home-stage.js?v=17" defer></script>
+  <script src="{{BASE}}/products/botguard-probe.js?v=83" defer></script>
+</body>
+</html>

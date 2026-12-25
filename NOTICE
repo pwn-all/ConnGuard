@@ -1,0 +1,24 @@
+ConnGuard
+Copyright 2026 The ConnGuard contributors
+Licensed under the Apache License, Version 2.0.
+
+This repository includes third-party material under its own terms:
+
+lds-capture (https://github.com/pwn-all/lds-capture)
+  connguard/src/speed-ranges.json (reference timings of real devices) and the
+  workloads in connguard/static-web/products/speed-worker.js.
+  MIT License, Copyright (c) 2026 lds-capture contributors (Local Device
+  Studio): licenses/lds-capture-MIT.txt
+
+JetBrains Mono
+  connguard/static-web/fonts/jetbrains-mono-latin.woff2
+  Copyright 2020 The JetBrains Mono Project Authors, SIL Open Font License 1.1:
+  licenses/JetBrainsMono-OFL.txt
+
+Unbounded
+  connguard/static-web/fonts/unbounded-800-latin.woff2
+  Copyright 2022 The Unbounded Project Authors, SIL Open Font License 1.1:
+  licenses/Unbounded-OFL.txt
+
+GeoIP databases are not included. The installer downloads DB-IP Lite (CC BY 4.0,
+IP Geolocation by DB-IP, https://db-ip.com) or MaxMind GeoLite2.

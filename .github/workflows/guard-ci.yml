@@ -1,0 +1,118 @@
+name: Guard integration
+
+on:
+  workflow_call: # by release.yml
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1" # new advisories against unchanged code
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpcap-dev pkg-config cmake clang build-essential
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+      - name: Root signal crate
+        run: cargo test --locked --all-targets
+      - name: ConnGuard detector and guard
+        working-directory: connguard
+        run: cargo test --locked --workspace --all-targets
+      - name: XDP program in the kernel
+        working-directory: connguard
+        run: sudo --preserve-env=HOME env "PATH=$PATH" cargo test --locked -- --ignored xdp
+
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python authorization and replay tests
+        run: python3 -m unittest discover -s integrations/nginx -p 'test_*.py' -v
+      - name: Browser completion controller
+        run: |
+          for script in connguard/static-web/guard/*.js; do node --check "$script"; done
+          node --test connguard/tests/guard_finish.test.cjs
+      - name: Installer shell syntax
+        run: bash -n connguard/deploy/install.sh && bash -n connguard/deploy/geoip-update.sh && for script in integrations/*.sh; do bash -n "$script" || exit 1; done
+      - name: Nginx and ASGI runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx apache2 lua-socket openssl python3-venv
+          python3 -m venv /tmp/connguard-gate-test
+          /tmp/connguard-gate-test/bin/pip install --require-hashes --only-binary :all: -r integrations/nginx/requirements.txt
+      - name: Real nginx auth_request smoke with stub detector
+        run: /tmp/connguard-gate-test/bin/python integrations/nginx/smoke_nginx.py --require-nginx
+      - name: Real Apache HTTPS smoke with stub detector
+        run: /tmp/connguard-gate-test/bin/python integrations/apache/smoke_apache.py
+
+  supply-chain:
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04 # its clang built ebpf/drop.bpf.o
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0 # built static-web/guard/pow.wasm; raise both together
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential clang linux-libc-dev rustup pipx shellcheck systemd
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The committed binaries are what the sources build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          connguard/ebpf/build.sh
+          connguard/pow/build.sh
+          git diff --exit-code --stat
+      - name: Known vulnerabilities
+        run: |
+          cargo install --locked cargo-audit
+          ~/.cargo/bin/cargo-audit audit
+          (cd connguard && ~/.cargo/bin/cargo-audit audit)
+          pipx run pip-audit --require-hashes -r integrations/nginx/requirements.txt
+      - name: Scripts and units
+        run: |
+          shellcheck -S warning connguard/deploy/*.sh integrations/*.sh
+          mkdir /tmp/units
+          for unit in connguard/deploy/systemd/*.service integrations/nginx/*.service; do
+            sed -E 's,^(Exec[A-Za-z]*=)[^ ]+,\1/bin/true,; s,@PREFIX@,/opt,g' "$unit" >"/tmp/units/${unit##*/}"
+          done
+          systemd-analyze verify /tmp/units/*.service
+
+  browser-regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Homepage merge regressions in real Chrome, stub scorer
+        working-directory: connguard
+        env:
+          CONNGUARD_TEST_CHROME: /usr/bin/google-chrome
+        run: |
+          "$CONNGUARD_TEST_CHROME" --version
+          python3 -m unittest discover -s tests/browser -p test_homepage.py -v
+          python3 -m unittest discover -s tests/browser -p test_admin.py -v

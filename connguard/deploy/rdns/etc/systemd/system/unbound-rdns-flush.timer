@@ -1,0 +1,12 @@
+# ConnGuard reverse DNS (optional); enable with
+# `systemctl enable --now unbound-rdns-flush.timer` once unbound runs.
+[Unit]
+Description=Clear unbound's cache of reverse names every 10 minutes
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=10min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

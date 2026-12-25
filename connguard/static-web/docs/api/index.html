@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="BotGuard connection detection API: live bot, automation, proxy, VPN, and fingerprint-risk verdicts from bot.pwn-all.com.">
+  <link rel="canonical" href="https://bot.pwn-all.com/docs/api">
+  <link rel="alternate" type="application/openapi+json" href="https://bot.pwn-all.com/openapi.json" title="BotGuard OpenAPI 3.0.3">
+  <link rel="api-catalog" type="application/linkset+json" href="https://bot.pwn-all.com/.well-known/api-catalog">
+  <title>BotGuard Connection Detection API</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #071019;
+      --panel: #0c1824;
+      --panel-2: #101f2d;
+      --line: #22364a;
+      --text: #e9f0f7;
+      --muted: #9cb0c3;
+      --accent: #5ce1b9;
+      --accent-2: #67b7ff;
+      --warn: #f4c76b;
+      --danger: #ff8b8b;
+      --code: #06101a;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 90% 0%, rgba(46, 121, 157, .18), transparent 34rem),
+        radial-gradient(circle at 5% 12%, rgba(46, 173, 137, .12), transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.6;
+    }
+
+    a { color: var(--accent-2); }
+    a:hover { color: #9bd3ff; }
+
+    .wrap {
+      width: min(1120px, calc(100% - 2rem));
+      margin: 0 auto;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      border-bottom: 1px solid rgba(90, 124, 151, .35);
+      background: rgba(7, 16, 25, .92);
+      backdrop-filter: blur(14px);
+    }
+
+    .topbar .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 62px;
+    }
+
+    .brand {
+      color: var(--text);
+      font-weight: 760;
+      text-decoration: none;
+      letter-spacing: .01em;
+    }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .85rem;
+      font-size: .92rem;
+    }
+
+    nav a { text-decoration: none; }
+
+    header.hero { padding: 5rem 0 3rem; }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .55rem;
+      margin-bottom: 1rem;
+      color: var(--accent);
+      font-size: .84rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: .55rem;
+      height: .55rem;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 18px var(--accent);
+      content: "";
+    }
+
+    h1, h2, h3 { line-height: 1.18; }
+
+    h1 {
+      max-width: 850px;
+      margin: 0;
+      font-size: clamp(2.35rem, 6vw, 4.8rem);
+      letter-spacing: -.045em;
+    }
+
+    h2 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.65rem, 3vw, 2.35rem);
+      letter-spacing: -.025em;
+    }
+
+    h3 { margin: 0 0 .65rem; }
+
+    .lede {
+      max-width: 790px;
+      margin: 1.25rem 0 0;
+      color: var(--muted);
+      font-size: 1.15rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 1.6rem;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      min-height: 42px;
+      padding: .65rem .95rem;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--panel);
+      color: var(--text);
+      font-weight: 680;
+      text-decoration: none;
+    }
+
+    .button.primary {
+      border-color: transparent;
+      background: var(--accent);
+      color: #052019;
+    }
+
+    section {
+      padding: 2.3rem 0;
+      scroll-margin-top: 78px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(155deg, rgba(16, 31, 45, .96), rgba(10, 22, 33, .96));
+      padding: 1.2rem;
+    }
+
+    .card p:last-child { margin-bottom: 0; }
+
+    .muted { color: var(--muted); }
+    .warning { color: var(--warn); }
+
+    code, pre {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    :not(pre) > code {
+      padding: .12rem .35rem;
+      border: 1px solid rgba(73, 105, 131, .45);
+      border-radius: 5px;
+      background: var(--code);
+      color: #c8e7ff;
+      font-size: .9em;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 1rem 0 0;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--code);
+      color: #d4e5f5;
+      font-size: .88rem;
+      line-height: 1.55;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: rgba(10, 23, 35, .86);
+      font-size: .94rem;
+    }
+
+    th, td {
+      padding: .9rem;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: rgba(18, 38, 54, .75);
+      color: #c8d9e8;
+      font-size: .78rem;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    .method {
+      display: inline-block;
+      min-width: 3.4rem;
+      margin-right: .45rem;
+      padding: .12rem .4rem;
+      border-radius: 5px;
+      background: rgba(92, 225, 185, .13);
+      color: var(--accent);
+      font-size: .78rem;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .method.post {
+      background: rgba(103, 183, 255, .14);
+      color: var(--accent-2);
+    }
+
+    .callout {
+      margin-top: 1rem;
+      padding: 1rem 1.1rem;
+      border-left: 3px solid var(--warn);
+      border-radius: 0 10px 10px 0;
+      background: rgba(244, 199, 107, .08);
+    }
+
+    .callout strong { color: #ffe1a2; }
+
+    ol, ul { padding-left: 1.25rem; }
+    li + li { margin-top: .45rem; }
+
+    footer {
+      margin-top: 3rem;
+      padding: 2rem 0 3rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    @media (max-width: 760px) {
+      .topbar .wrap { align-items: flex-start; flex-direction: column; padding: .75rem 0; }
+      header.hero { padding-top: 3.2rem; }
+      .grid { grid-template-columns: 1fr; }
+      th, td { padding: .72rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/">BotGuard</a>
+      <nav aria-label="API documentation">
+        <a href="#endpoints">Endpoints</a>
+        <a href="#signals">Signals</a>
+        <a href="#actions">Actions</a>
+        <a href="#limits">Limits</a>
+        <a href="#failure">Fail-open rules</a>
+        <a href="/openapi.json">OpenAPI</a>
+      </nav>
+    </div>
+  </div>
+
+  <main>
+    <header class="hero wrap">
+      <div class="eyebrow">Production API · OpenAPI 3.0.3</div>
+      <h1>Connection risk you can inspect, explain, and enforce.</h1>
+      <p class="lede">BotGuard returns request-scoped bot, automation, proxy, VPN, protocol, and browser-consistency evidence with stable machine-readable detection codes. It exposes both a compact <code>/me</code> verdict and a privacy-oriented v21 fingerprint observation.</p>
+      <div class="actions">
+        <a class="button primary" href="/openapi.json">Read the machine contract</a>
+        <a class="button" href="/">Run the live scanner</a>
+        <a class="button" href="/.well-known/api-catalog">API catalog</a>
+      </div>
+    </header>
+
+    <section class="wrap" aria-labelledby="quick-start-heading">
+      <h2 id="quick-start-heading">Quick start</h2>
+      <p class="muted">A GET scores only what the service can observe from the connection and request. A POST adds optional browser telemetry while the server remains the sole scorer.</p>
+      <pre><code>curl --silent --show-error https://bot.pwn-all.com/me
+
+curl --silent --show-error https://bot.pwn-all.com/me \
+  --header 'content-type: application/json' \
+  --data '{"js":{"webdriver":false,"languages":["en-US"]},"locale":{"timezone":"Europe/London"}}'</code></pre>
+      <p class="muted">Selected fields from a verdict:</p>
+      <pre><code>{
+  "policy_version": "2026-08-31.2",
+  "score": 36,
+  "site_risk": {"usual": 36, "government": 44, "financial": 50},
+  "action": "observe",
+  "evidence_confidence": "high",
+  "evidence_families": ["transport", "rtt", "tls", "geo"],
+  "insufficient_evidence": false,
+  "signals": [
+    {
+      "code": "network.geo_rtt",
+      "category": "network",
+      "message": "RTT below geo floor (proxy likely)"
+    }
+  ],
+  "reasons": ["RTT below geo floor (proxy likely)"]
+}</code></pre>
+      <div class="callout"><strong>Do not cache API JSON.</strong> Every route listed below carries <code>Cache-Control: no-store, max-age=0</code>. Detection results belong to the current connection, while status, service, and contact data should be revalidated when requested.</div>
+    </section>
+
+    <section class="wrap" id="endpoints" aria-labelledby="endpoints-heading">
+      <h2 id="endpoints-heading">Public client routes</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Route</th>
+              <th scope="col">What it returns</th>
+              <th scope="col">Cache behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="method">GET</span><code>/api/status</code></td>
+              <td>Process version, server timestamp, and discovery links.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+            <tr>
+              <td><span class="method">GET</span><code>/me</code></td>
+              <td>1–100 server-observed connection verdict, scoring <code>policy_version</code>, and structured <code>signals[]</code>; <code>client_seen=false</code>.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span><code>/me</code></td>
+              <td>The same verdict after an optional valid browser-signal merge. Invalid or unreadable JSON returns a server-only verdict with <code>client_seen=false</code>.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+            <tr>
+              <td><span class="method">GET</span><code>/api/fp/server-observed</code></td>
+              <td>Connection, TCP/TLS, protocol, coarse network, and request-header observations without running the v21 scorer.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span><code>/api/fp/observation</code></td>
+              <td>Normalized v21 HMAC-grouped fingerprints, risk dimensions, confidence, temporal drift, action, and structured <code>risk.signals[]</code>.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+            <tr>
+              <td><span class="method">GET</span><code>/api/agent/services</code></td>
+              <td>Read-only catalogue of public engineering, security, recovery, and protection services.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+            <tr>
+              <td><span class="method">GET</span><code>/api/agent/contact-options</code></td>
+              <td>Public email, PGP-key, and Signal links. Reading it sends nothing.</td>
+              <td><code>no-store, max-age=0</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">The complete field schemas, nullability, and response variants are in <a href="/openapi.json">the OpenAPI document</a>. Unlisted administrative and compatibility handlers are not part of this public contract.</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="contracts-heading">
+      <h2 id="contracts-heading">Choose the contract that matches your integration</h2>
+      <div class="grid">
+        <article class="card">
+          <h3><code>/me</code>: compact enforcement verdict</h3>
+          <p>Use this for a direct 1–100 answer, scoring-policy version, structured detections, legacy human-readable reasons, and the underlying server signal object. The initial GET skips delayed HTTP/3 and honeypot-completion checks; the subsequent POST activates them and reports whether valid browser telemetry was merged.</p>
+          <p class="muted">The nominal action bands are <code>clean</code>, <code>observe</code>, <code>challenge</code>, and <code>block</code>. A block safety gate requires corroboration across independent modalities unless a decisive signature is present.</p>
+        </article>
+        <article class="card">
+          <h3><code>/api/fp/observation</code>: normalized v21 evidence</h3>
+          <p>Use this when you need separate network, browser, protocol, automation, contradiction, and temporal dimensions. Fingerprint groups have domain-separated HMAC identifiers and structured components; <code>risk.signals[]</code> uses the same stable detection object as <code>/me</code>.</p>
+          <p class="muted">The v21 actions are <code>allow</code>, <code>allow_log</code>, <code>challenge</code>, and <code>review_block</code>. They are a different vocabulary from <code>/me</code>; do not map them by string position.</p>
+        </article>
+      </div>
+      <pre><code>curl --silent --show-error https://bot.pwn-all.com/api/fp/observation \
+  --header 'content-type: application/json' \
+  --data '{
+    "consent":{"security_purpose":true,"analytics_consent":false,"tracking_consent":false},
+    "platform":"linux",
+    "timezone":"Europe/London",
+    "capabilities":"111",
+    "webdriver":false,
+    "automation":false
+  }'</code></pre>
+    </section>
+
+    <section class="wrap" id="signals" aria-labelledby="signals-heading">
+      <h2 id="signals-heading">Stable detection metadata</h2>
+      <p>Integrations should branch on <code>action</code>, <code>signals[].code</code>, and <code>signals[].category</code>. English <code>reasons[]</code> remains for backward compatibility, and each signal repeats that text in <code>message</code>, but wording can evolve without changing the underlying detection.</p>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Field</th><th>Contract</th><th>Use</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>policy_version</code></td><td>Stable rule-set identifier on <code>/me</code>.</td><td>Store beside the decision for rollout and audit comparisons.</td></tr>
+            <tr><td><code>signals[].code</code></td><td>Stable namespaced identifier such as <code>automation.webdriver</code>, <code>network.geo_rtt</code>, or <code>protocol.http3</code>.</td><td>Feature flags, policy rules, metrics, and analytics dimensions.</td></tr>
+            <tr><td><code>signals[].category</code></td><td>Coarse family: <code>automation</code>, <code>browser</code>, <code>network</code>, <code>protocol</code>, <code>behavior</code>, <code>none</code>, or <code>other</code>.</td><td>Category-level policy and dashboards.</td></tr>
+            <tr><td><code>signals[].message</code></td><td>Human-readable explanation.</td><td>UI and diagnostics only; do not parse it.</td></tr>
+            <tr><td><code>reasons[]</code></td><td>Legacy English messages in the same order as <code>signals[]</code>.</td><td>Backward-compatible display only.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout"><strong>Forward compatibility.</strong> Ignore unknown codes or categories unless your policy explicitly handles them. Do not turn a newly introduced signal into a block merely because it is unfamiliar.</div>
+    </section>
+
+    <section class="wrap" id="actions" aria-labelledby="actions-heading">
+      <h2 id="actions-heading">Action semantics</h2>
+      <div class="grid">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th colspan="3"><code>/me</code> nominal bands</th></tr>
+              <tr><th>Score</th><th>Action</th><th>Suggested handling</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>1–25</td><td><code>clean</code></td><td>Continue normal flow.</td></tr>
+              <tr><td>26–50</td><td><code>observe</code></td><td>Continue and retain relevant risk metadata in your own policy logs.</td></tr>
+              <tr><td>51–75</td><td><code>challenge</code></td><td>Apply a proportional verification step.</td></tr>
+              <tr><td>76–100</td><td><code>block</code>*</td><td>Deny or isolate only under your policy.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th colspan="3">v21 fixed bands</th></tr>
+              <tr><th>Score</th><th>Action</th><th>Suggested handling</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>0–29</td><td><code>allow</code></td><td>Continue normal flow.</td></tr>
+              <tr><td>30–59</td><td><code>allow_log</code></td><td>Continue with policy-level observation.</td></tr>
+              <tr><td>60–79</td><td><code>challenge</code></td><td>Request additional proof.</td></tr>
+              <tr><td>80–100</td><td><code>review_block</code>*</td><td>Review or block under your policy.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="muted">* A nominal <code>/me</code> block or v21 <code>review_block</code> is downgraded to <code>challenge</code> when the score lacks two independent signal modalities with at least 10 automation points each and no decisive signature is present. v21 has two modalities, what the request body reports and what the server saw of the request itself, and two decisive signatures, <code>navigator.webdriver</code> and a crafted TCP SYN (95 points). All actions are advisory; this API does not change access in your application.</p>
+    </section>
+
+    <section class="wrap" id="limits" aria-labelledby="limits-heading">
+      <h2 id="limits-heading">Limits and transport behavior</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Request</th><th>Portable limit</th><th>What happens above it</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>POST /me</code></td>
+              <td>65,536 bytes</td>
+              <td>HTTP/3 returns 413. On HTTP/1.1 or HTTP/2, a handler read-limit failure is treated as no client observation and still produces a server-derived verdict with <code>client_seen=false</code>.</td>
+            </tr>
+            <tr>
+              <td><code>POST /api/fp/observation</code></td>
+              <td>65,536 bytes across all transports</td>
+              <td>HTTP/3 returns 413 above 65,536 bytes. HTTP/1.1 and HTTP/2 accept up to 131,072 bytes and return 413 above that cap. Invalid JSON returns 400.</td>
+            </tr>
+            <tr>
+              <td>Public HTTP/1.1 and HTTP/2 requests</td>
+              <td>30-second processing timeout</td>
+              <td>The server can return 408 when the request does not complete in time.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">No per-client request-rate quota is published. Poll conservatively and back off on timeouts or server errors.</p>
+    </section>
+
+    <section class="wrap" id="failure" aria-labelledby="failure-heading">
+      <h2 id="failure-heading">Fail-open is signal-local</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Missing capture means unknown</h3>
+          <p>If passive TCP, TLS/JA4, ASN, geo, DNS, HTTP/3, or browser telemetry is unavailable, rules that depend on it stay dormant. Null, false, empty, or an absent reason does not prove a human client. Inspect <code>evidence_confidence</code>, <code>evidence_families</code>, and <code>insufficient_evidence</code> before treating a low risk score as a clean conclusion.</p>
+        </article>
+        <article class="card">
+          <h3>Invalid input has route-specific handling</h3>
+          <p><code>POST /me</code> treats malformed or empty JSON as an absent client observation and returns a server-derived 200 verdict; bodies above 64 KiB return 413 on every transport. <code>POST /api/fp/observation</code> requires valid JSON and returns 400 when parsing fails. Valid partial objects use neutral defaults for omitted fields.</p>
+        </article>
+        <article class="card">
+          <h3>Kill switch is a 200 variant</h3>
+          <p>Fingerprint routes can return <code>{"telemetry_disabled":true}</code>. Branch on that property before reading <code>server_observed</code>, <code>risk</code>, or group hashes.</p>
+        </article>
+        <article class="card">
+          <h3>Other evidence still counts</h3>
+          <p>Fail-open does not force the final action to allow. Available, corroborated signals can still produce an observe, challenge, or block recommendation.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="integration-heading">
+      <h2 id="integration-heading">Integration checklist</h2>
+      <ol>
+        <li>Treat each verdict as belonging to the current request path and connection, not as a permanent identity label.</li>
+        <li>Branch on the documented action vocabulary and stable signal codes/categories; keep policy version, score, confidence, messages, and protocol for auditability.</li>
+        <li>Use a proportional challenge before irreversible action, especially when confidence is low or important captures are absent.</li>
+        <li>Honor <code>no-store</code> on every documented JSON response, especially in shared reverse proxies.</li>
+        <li>Keep request payloads below 64 KiB and tolerate new response properties for forward compatibility.</li>
+      </ol>
+      <div class="callout"><strong>Privacy note.</strong> Direct connection responses can include the calling IP address and transport fingerprints. The normalized v21 observation uses a coarse /24 IPv4 or /48 IPv6 prefix plus HMAC-grouped identifiers, but it is still security telemetry and should be handled accordingly.</div>
+    </section>
+
+    <section class="wrap" aria-labelledby="discovery-heading">
+      <h2 id="discovery-heading">Machine discovery</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>OpenAPI</h3>
+          <p><a href="/openapi.json"><code>https://bot.pwn-all.com/openapi.json</code></a></p>
+          <p class="muted">OpenAPI 3.0.3 with request schemas, structured detection signals, response variants, body limits, cache headers, and action enums.</p>
+        </article>
+        <article class="card">
+          <h3>API catalog</h3>
+          <p><a href="/.well-known/api-catalog"><code>https://bot.pwn-all.com/.well-known/api-catalog</code></a></p>
+          <p class="muted">RFC 9727-style linkset pointing clients to this documentation, the machine contract, and status route.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">BotGuard API version 0.3.0 · Production origin <code>https://bot.pwn-all.com</code></div>
+  </footer>
+</body>
+</html>

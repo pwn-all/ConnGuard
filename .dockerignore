@@ -1,0 +1,13 @@
+**/target
+.git
+**/ssl
+**/geoip
+**/node_modules
+guard-bundle
+**/guard.json
+**/guard.history
+**/admin-users.json
+private-guard-config
+**/*.key
+**/*.env
+**/.env
