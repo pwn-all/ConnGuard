@@ -50,7 +50,7 @@ etherparse = "0.21"
 dashmap = "6.2.1"
 
 # GeoIP (IP -> country) for the RTT-vs-geo plausibility check
-maxminddb = "0.34"
+maxminddb = "0.35"
 
 # HTTP/3 (QUIC): in-process listener on UDP 443, sharing the rustls cert.
 quinn = { version = "0.11.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
